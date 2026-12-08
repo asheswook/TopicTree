@@ -1,25 +1,34 @@
+// Writes the parity goldens into each Go package's testdata/ directory.
+// Run from anywhere: `bun parity/gen.ts`. The output is deterministic.
 import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
-// Resolve the read-only reference's bare import to this harness's dependency.
+const here = (path: string) => fileURLToPath(new URL(path, import.meta.url));
+// The read-only reference imports bare 'zod' and two modules that are not
+// vendored; resolve them to this harness's dependency and stubs.
 const zod = fileURLToPath(import.meta.resolve('zod'));
 const build = await Bun.build({
-  entrypoints: [fileURLToPath(new URL('./fixtures.ts', import.meta.url))], target: 'bun',
-  plugins: [{ name: 'parity-zod', setup(build) {
+  entrypoints: [here('./fixtures.ts')], target: 'bun',
+  plugins: [{ name: 'parity', setup(build) {
     build.onResolve({ filter: /^zod$/ }, () => ({ path: zod }));
+    build.onResolve({ filter: /^\.\.\/protocol$/ }, () => ({ path: here('./stubs/protocol.ts') }));
+    build.onResolve({ filter: /recall-types\.ts$/ }, () => ({ path: here('./stubs/recall-types.ts') }));
   } }],
 });
+if (!build.success) throw new AggregateError(build.logs, 'bundle failed');
 const temp = await mkdtemp(join(tmpdir(), 'knowledge-tree-parity-'));
 try {
   const bundle = join(temp, 'fixtures.mjs');
   await Bun.write(bundle, build.outputs[0]);
-  const { fixtures } = await import(pathToFileURL(bundle).href);
-  const out = new URL('./golden/', import.meta.url);
-  await mkdir(out, { recursive: true });
-  for (const [name, value] of Object.entries(fixtures)) {
-    await Bun.write(new URL(`${name}.json`, out), JSON.stringify(value, null, 2) + '\n');
+  const { goldens } = await import(pathToFileURL(bundle).href) as { goldens: Record<string, Record<string, unknown>> };
+  for (const [pkg, files] of Object.entries(goldens)) {
+    const dir = here(`../internal/${pkg}/testdata/`);
+    await mkdir(dir, { recursive: true });
+    for (const [name, value] of Object.entries(files)) {
+      await Bun.write(join(dir, `${name}.json`), JSON.stringify(value, null, 1) + '\n');
+    }
   }
 } finally {
   await rm(temp, { recursive: true, force: true });

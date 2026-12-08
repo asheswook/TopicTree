@@ -6,7 +6,11 @@ import {
 
 type SchemaCase = { name: string; schema: 'op' | 'ops' | 'apply'; input: string; output: string | null };
 
-export function schemaGolden() {
+export function schemaGoldens() {
+  return { schema: schemaGolden() };
+}
+
+function schemaGolden() {
   const a = '00000000-0000-4000-8000-000000000001';
   const b = '00000000-0000-4000-8000-000000000002';
   const c = '00000000-0000-4000-8000-000000000003';
@@ -101,6 +105,18 @@ export function schemaGolden() {
   add('long quote', { ...link, evidence: [{ ...evidence, quote: '🎉'.repeat(501) }] });
   add('long fact', { ...setSummary, facts: [{ ...fact, text: '🎉'.repeat(251) }] });
   add('empty title', { ...rename, title: '' });
+  add('Korean title and aliases', { ...create, title: '지식 트리', aliases: ['트리', '나무 구조'], entities: ['한국어'] });
+  add('quote at UTF-16 max', { ...link, evidence: [{ ...evidence, quote: '🎉'.repeat(500) }] });
+  add('fact at UTF-16 max', { ...setSummary, facts: [{ ...fact, text: '가'.repeat(500) }] });
+  add('alias above UTF-16 max', { ...rename, aliases: ['a'.repeat(301)] });
+  add('entity above UTF-16 max', { ...create, entities: ['a'.repeat(201)] });
+  add('owner not UUID', { ...split, parts: [{ ...part, owners: ['x'] }, part] });
+  add('numeric string confidence', { ...link, confidence: '0.5' });
+  add('remove as string', { ...patch, remove: ['0'] });
+  add('kind on set_parent', { ...reparent, kind: 'topic' });
+  add('create parent explicit rule kind', { ...parent, kind: 'rule' });
+  add('op not a string', { ...drop, op: 1 });
+  add('op null', { ...drop, op: null });
 
   add('all operations', [create, attach, patch, setSummary, merge, split, parent, link, status, kind, reparent, rename, drop], 'ops');
   add('empty batch', [], 'ops');

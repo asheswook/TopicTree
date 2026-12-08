@@ -11,6 +11,7 @@ import (
 	"knowledgetree/internal/tree/bm25"
 )
 
+// Offline defaults from core.ts (not tuned).
 const (
 	Theta0         = 0.45
 	MergeCos       = 0.8
@@ -38,16 +39,22 @@ func Theta(depth int, params ...float64) float64 {
 	return theta0 * math.Exp(r*float64(depth)/d)
 }
 
-// JS whitespace includes FEFF and NBSP but not NEL (U+0085).
+// noiseSpace is the ECMAScript \s class: it includes U+FEFF and NBSP but not
+// NEL (U+0085), unlike Go's \s or unicode.IsSpace.
 const noiseSpace = `\x{0009}-\x{000D}\x{0020}\x{00A0}\x{1680}\x{2000}-\x{200A}\x{2028}\x{2029}\x{202F}\x{205F}\x{3000}\x{FEFF}`
 
 var greeting = regexp.MustCompile(`(?i)^(?:ㅎㅇ|하이|안녕(?:하세요)?|hi|hello|hey|잘[` + noiseSpace + `]?지내(?:니|냐|요)?|굿(?:모닝|나잇)?|ㅇㅋ|ㅇㅇ|ㄱㄱ|ok|okay|thanks|감사(?:합니다)?|고마워)[` + noiseSpace + `?!.~ㅋㅎ…]*$`)
 
+// IsNoise reports a greeting, an empty text or an acknowledgement of at most 8
+// code points; such an exchange attaches to the previous exchange's node
+// without an LLM.
 func IsNoise(text string) bool {
-	t := strings.TrimFunc(text, jsstr.IsSpace)
+	t := jsstr.TrimSpace(text)
 	return jsstr.PointCount(t) <= 8 || greeting.MatchString(t)
 }
 
+// Cosine is the cosine similarity over a's length (missing b entries are 0),
+// or 0 when either norm is 0 or NaN.
 func Cosine(a, b []float64) float64 {
 	var dot, na, nb float64
 	for i, x := range a {
@@ -66,12 +73,15 @@ func Cosine(a, b []float64) float64 {
 	return dot / math.Sqrt(na*nb)
 }
 
+// NormEntity lowercases an entity and removes whitespace and ·.,()'"“”‘’.
 func NormEntity(entity string) string {
 	return jsstr.Remove(jsstr.Lower(entity), func(r rune) bool {
 		return jsstr.IsSpace(r) || strings.ContainsRune(`·.,()'"“”‘’`, r)
 	})
 }
 
+// SharedEntities returns the normalised entities of a, of at least two code
+// points, that also occur normalised in b, without repeats and in a's order.
 func SharedEntities(a, b []string) []string {
 	matching := make(map[string]bool, len(b))
 	for _, entity := range b {
@@ -89,11 +99,15 @@ func SharedEntities(a, b []string) []string {
 	return out
 }
 
+// MergeScore ranks merge pairs: cosine plus small bonuses for title overlap
+// and up to three shared entities.
 func MergeScore(cos, titleOverlap float64, shared int) float64 {
-	return cos + 0.1*titleOverlap + 0.05*float64(min(shared, 3))
+	// The conversions stop Go from fusing multiply-add, which JS never does.
+	return cos + float64(0.1*titleOverlap) + float64(0.05*float64(min(shared, 3)))
 }
 
-// IsMergeCandidate takes optional strict and loose cosine thresholds, in that order.
+// IsMergeCandidate reports cos >= strict, or cos >= loose with a shared
+// entity. IsMergeCandidate takes optional strict and loose cosine thresholds, in that order.
 func IsMergeCandidate(cos float64, shared int, thresholds ...float64) bool {
 	strict, loose := MergeCos, MergeCosLoose
 	if len(thresholds) > 0 {
@@ -105,7 +119,8 @@ func IsMergeCandidate(cos float64, shared int, thresholds ...float64) bool {
 	return cos >= strict || (cos >= loose && shared >= 1)
 }
 
-// RRF fuses ranked lists, breaking score ties by node ID.
+// RRF is reciprocal rank fusion: each id scores the sum of 1/(61+rank) over
+// the lists; ties break by id (localeCompare, see jsstr.CompareIDs).
 func RRF(lists [][]string) []string {
 	scores := make(map[string]float64)
 	for _, list := range lists {
@@ -121,18 +136,20 @@ func RRF(lists [][]string) []string {
 		if order := descendingScore(scores[a], scores[b]); order != 0 {
 			return order
 		}
-		return strings.Compare(a, b)
+		return jsstr.CompareIDs(a, b)
 	})
 	return out
 }
 
-func KeywordRank(s TreeState, text string, limit ...int) []SearchHit {
+// KeywordRank scores every candidate node's NodeText with BM25 and returns the
+// first limit (default SearchLimit; negative counts from the end) in score order.
+func KeywordRank(s Snapshot, text string, limit ...int) []SearchHit {
 	nodes := CandidateNodes(s)
 	docs := make([]bm25.Doc, 0, len(nodes))
 	for _, n := range nodes {
 		docs = append(docs, bm25.Doc{ID: n.ID, Text: NodeText(n)})
 	}
-	scored := sliceLimit(bm25.New(docs).Scored(text), optional(limit, SearchLimit))
+	scored := sliceEnd(bm25.New(docs).Scored(text), optional(limit, SearchLimit))
 	out := make([]SearchHit, len(scored))
 	for i, x := range scored {
 		out[i] = SearchHit{ID: x.ID, Score: x.Score}
@@ -140,7 +157,7 @@ func KeywordRank(s TreeState, text string, limit ...int) []SearchHit {
 	return out
 }
 
-func candidateIDSet(s TreeState) map[string]bool {
+func candidateIDSet(s Snapshot) map[string]bool {
 	ids := make(map[string]bool)
 	for _, n := range CandidateNodes(s) {
 		ids[n.ID] = true
@@ -149,7 +166,7 @@ func candidateIDSet(s TreeState) map[string]bool {
 }
 
 // StructureIDs returns the previous exchange's owner and its candidate neighbors.
-func StructureIDs(s TreeState) []string {
+func StructureIDs(s Snapshot) []string {
 	out := []string{}
 	if len(s.Processed) == 0 || s.Processed[len(s.Processed)-1] == "" {
 		return out
@@ -181,13 +198,16 @@ func StructureIDs(s TreeState) []string {
 	return out
 }
 
+// CandidateRanking is the result of RRFCandidates.
 type CandidateRanking struct {
 	Ranked    []string `json:"ranked"`
 	Top       []string `json:"top"`
 	Structure []string `json:"structure"`
 }
 
-func RRFCandidates(s TreeState, keyword, dense []SearchHit, limit ...int) CandidateRanking {
+// RRFCandidates fuses the keyword, dense and structure rankings restricted to
+// live candidates; Top is the first limit (default CandidateLimit) of Ranked.
+func RRFCandidates(s Snapshot, keyword, dense []SearchHit, limit ...int) CandidateRanking {
 	cand := candidateIDSet(s)
 	filter := func(list []SearchHit) []string {
 		ids := make([]string, 0, min(len(list), SearchLimit))
@@ -203,25 +223,29 @@ func RRFCandidates(s TreeState, keyword, dense []SearchHit, limit ...int) Candid
 	}
 	structure := StructureIDs(s)
 	ranked := RRF([][]string{filter(keyword), filter(dense), structure})
-	return CandidateRanking{Ranked: ranked, Top: append([]string{}, sliceLimit(ranked, optional(limit, CandidateLimit))...), Structure: structure}
+	return CandidateRanking{Ranked: ranked, Top: append([]string{}, sliceEnd(ranked, optional(limit, CandidateLimit))...), Structure: structure}
 }
 
+// ClefOption is the Clef option name of the index-th candidate.
 func ClefOption(index int) string { return "context_" + strconv.Itoa(index) }
 
-func ClefCandidateText(s TreeState, n Node, chars ...int) string {
+// ClefCandidateText is the compact candidate text for Clef: title, the first
+// four aliases, the parent title and the first three facts, joined with " · "
+// and cut to chars UTF-16 units (default 320).
+func ClefCandidateText(s Snapshot, n Node, chars ...int) string {
 	var parts []string
 	if n.Title != "" {
 		parts = append(parts, n.Title)
 	}
 	if len(n.Aliases) > 0 {
-		parts = append(parts, "("+strings.Join(sliceLimit(n.Aliases, 4), ", ")+")")
+		parts = append(parts, "("+strings.Join(sliceEnd(n.Aliases, 4), ", ")+")")
 	}
 	if n.ParentID != nil && *n.ParentID != "" {
 		if parent := ByID(s, *n.ParentID); parent != nil && parent.Title != "" {
 			parts = append(parts, "⊂ "+parent.Title)
 		}
 	}
-	for _, f := range sliceLimit(n.Summary, 3) {
+	for _, f := range sliceEnd(n.Summary, 3) {
 		if f.Text != "" {
 			parts = append(parts, f.Text)
 		}
@@ -229,7 +253,9 @@ func ClefCandidateText(s TreeState, n Node, chars ...int) string {
 	return jsstr.Slice(strings.Join(parts, " · "), 0, optional(chars, 320))
 }
 
-func ClefCandidates(s TreeState, ids []string, chars ...int) []ClefCandidate {
+// ClefCandidates builds Clef options for the ids that exist; option numbers
+// are positions in ids, so a missing id leaves a gap.
+func ClefCandidates(s Snapshot, ids []string, chars ...int) []ClefCandidate {
 	out := make([]ClefCandidate, 0, len(ids))
 	for i, id := range ids {
 		if n := ByID(s, id); n != nil {
@@ -239,6 +265,8 @@ func ClefCandidates(s TreeState, ids []string, chars ...int) []ClefCandidate {
 	return out
 }
 
+// ClefChoiceIDs maps a raw Clef choice to node ids: "context_i" gives ids[i];
+// "uncertain" or an unknown choice gives an empty slice.
 func ClefChoiceIDs(choice string, ids []string) []string {
 	index, ok := strings.CutPrefix(choice, "context_")
 	if !ok || index == "" {
@@ -256,22 +284,30 @@ func ClefChoiceIDs(choice string, ids []string) []string {
 	return []string{ids[i]}
 }
 
+// Selection is the node choice for delivery; Source is "clef", "aux" or "rrf".
 type Selection struct {
 	IDs    []string `json:"ids"`
 	Source string   `json:"source"`
 }
 
+// ClefPick is a Clef answer mapped to node ids.
 type ClefPick struct {
 	IDs        []string `json:"ids"`
 	Confidence float64  `json:"confidence"`
 }
 
+// SelectionInput holds the three sources SelectNodes chooses between. A nil
+// Clef or Aux means that source failed or was not asked; a non-nil empty Aux
+// is a valid "no node" answer.
 type SelectionInput struct {
 	RRF  []string  `json:"rrf"`
 	Clef *ClefPick `json:"clef"`
 	Aux  []string  `json:"aux"`
 }
 
+// SelectNodes picks Clef's nodes when its confidence reaches threshold
+// (default ClefConfidence) and it chose a node, otherwise the auxiliary
+// model's pick, otherwise the RRF top 3.
 func SelectNodes(f SelectionInput, threshold ...float64) Selection {
 	if f.Clef != nil && f.Clef.Confidence >= optional(threshold, ClefConfidence) && len(f.Clef.IDs) > 0 {
 		return Selection{IDs: append([]string{}, f.Clef.IDs...), Source: "clef"}
@@ -279,16 +315,21 @@ func SelectNodes(f SelectionInput, threshold ...float64) Selection {
 	if f.Aux != nil {
 		return Selection{IDs: append([]string{}, f.Aux...), Source: "aux"}
 	}
-	return Selection{IDs: append([]string{}, sliceLimit(f.RRF, 3)...), Source: "rrf"}
+	return Selection{IDs: append([]string{}, sliceEnd(f.RRF, 3)...), Source: "rrf"}
 }
 
-func sliceLimit[T any](xs []T, end int) []T {
+// tail is xs.slice(-n) for n > 0.
+func tail[T any](xs []T, n int) []T { return xs[max(0, len(xs)-n):] }
+
+// sliceEnd is xs.slice(0, end), including a negative end counted from the back.
+func sliceEnd[T any](xs []T, end int) []T {
 	if end < 0 {
 		end += len(xs)
 	}
 	return xs[:max(0, min(end, len(xs)))]
 }
 
+// optional returns the first optional argument or the upstream default.
 func optional[T any](xs []T, fallback T) T {
 	if len(xs) > 0 {
 		return xs[0]
@@ -296,6 +337,8 @@ func optional[T any](xs []T, fallback T) T {
 	return fallback
 }
 
+// descendingScore orders b - a for a stable sort; NaN compares equal, as
+// NaN || ... falls through to the tie-breaker upstream.
 func descendingScore(a, b float64) int {
 	if a > b {
 		return -1

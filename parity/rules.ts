@@ -1,5 +1,6 @@
 import * as core from '../reference/cracker/packages/knowledge-tree/core.ts';
 import type { Link, Node, TreeState } from '../reference/cracker/packages/knowledge-tree/schema.ts';
+import { lcg } from './strings.ts';
 
 const id = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const node = (n: number, props: Partial<Node> = {}): Node => ({
@@ -12,12 +13,53 @@ const link = (from: number, to: number): Link => ({
 });
 
 function seededVectors() {
-  let seed = 0xb277f332;
-  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32;
+  const random = lcg(0xb277f332);
   const group = (axis: number, size: number) => Array.from({ length: size }, () =>
     Array.from({ length: 4 }, (_, i) => (i === axis ? 1 : 0) + 0.16 * (2 * random() - 1)));
   return [...group(0, 4), ...group(1, 4), ...group(2, 3), ...group(3, 1)];
 }
+
+// 1024-dimensional clusters around four random centres (bge-m3 size).
+function denseVectors(dims = 1024) {
+  const random = lcg(0x5eed1024);
+  const centre = () => Array.from({ length: dims }, () => 2 * random() - 1);
+  const centres = [centre(), centre(), centre(), centre()];
+  return [0, 0, 0, 0, 1, 1, 1, 1, 2, 2, 2, 3, 0, 1].map(k => centres[k]!.map(x => x + 0.9 * (2 * random() - 1)));
+}
+
+function denseFixtures(state: TreeState) {
+  const vecs = denseVectors();
+  const ids = [10, 11, 12, 13, 14, 20, 21, 22, 23, 17, 18, 19, 16, 24].map(id);
+  const table = Object.fromEntries(ids.map((x, i) => [x, vecs[i]]));
+  const vec: core.Vec = key => table[key];
+  const query = vecs[12]!;
+  return {
+    vectors: vecs, ids, query,
+    want: {
+      cosine: vecs.map(v => core.cosine(query, v)),
+      descend: core.descend(state, query, vec, { top: 8, theta0: 0 }),
+      merge: core.mergeCandidates(state, id(10), vec, { strict: 0 }),
+      sweep: core.sweepPairs(state, vec, 0),
+      parents: core.parentClusters(state, vec, 0),
+      cross: core.crossLinkCandidates(state, id(13), ['common', 'Alpha.One'], true, vec, { maxGoverns: 8 }),
+      agglomerate: core.agglomerate(vecs, { k: 4 }),
+      agglomerateMin: core.agglomerate(vecs, { minSim: 0.2, maxSize: 5 }),
+      silhouette: core.silhouette(vecs, core.agglomerate(vecs, { k: 4 })),
+      gap: core.clusterGap(vecs, core.agglomerate(vecs, { k: 4 })),
+      linkage: core.meanLinkage(vecs, [0, 1, 2, 3, 12]),
+      split: core.proposeSplit(vecs),
+      splitK4: core.proposeSplit(vecs, { ks: [2, 3, 4], minSize: 2 }),
+    },
+  };
+}
+
+const greetings = ['ㅎㅇ', '하이', '안녕', '안녕하세요', 'hi', 'hello', 'hey', '잘지내', '잘 지내', '잘지내니', '잘 지내냐', '잘지내요', '굿', '굿모닝', '굿나잇', 'ㅇㅋ', 'ㅇㅇ', 'ㄱㄱ', 'ok', 'okay', 'thanks', '감사', '감사합니다', '고마워'];
+const noiseTexts = [
+  '', ' \uFEFF\u2003 ', '😀😀😀😀😀😀😀😀', '😀😀😀😀😀😀😀😀😀', '12345678', '123456789', '👩‍💻👩‍💻', '가나다라마바사아', '가나다라마바사아자',
+  'THANKSㅋㅎ!?…', '안녕하세요????????', '잘\uFEFF지내요????', '잘\u0085지내요????', '잘\u3000지내요????', '잘  지내요????', 'ok please', 'hello there',
+  'thanks\u0085????', 'THANKſ????', 'O\u212A~~~~~~~~', 'HeLLo!!!!!!!!', '\u00a0\u00a0hello!!!!!!!!\u3000', '감사합니다ㅋㅋㅋㅋㅋ', '굿모닝~~~~~~~', '안녕하세요 반갑습니다',
+  ...greetings.map(g => g + '~'.repeat(9)), ...greetings.map(g => g + ' 그리고 질문'), ...greetings.map(g => g.toUpperCase() + '!?.~ㅋㅎ…'.repeat(2)),
+];
 
 export function rulesFixtures() {
   const state: TreeState = {
@@ -99,26 +141,40 @@ export function rulesFixtures() {
       cross: core.crossLinkCandidates(state, seededInput.nodeID, seededInput.entities, true, seededVec),
     } },
     theta: thetaInputs.map(args => ({ args, want: core.theta(...args) })),
-    noise: ['', ' \uFEFF\u2003 ', '😀😀😀😀😀😀😀😀', '😀😀😀😀😀😀😀😀😀', 'THANKSㅋㅎ!?…', '안녕하세요????????', '잘\uFEFF지내요????', '잘\u0085지내요????', 'ok please', 'hello there', 'thanks\u0085????', 'THANKſ????'].map(text => ({ text, want: core.isNoise(text) })),
+    noise: noiseTexts.map(text => ({ text, want: core.isNoise(text) })),
+    dense: denseFixtures(state),
     cosine: [[clustering[0], clustering[1]], [clustering[0], clustering[5]], [[1, 3], [1]], [[1], [1, 3]], [[], [1]], [[1, 0], [-1, 0]]].map(([a, b]) => ({ a, b, want: core.cosine(a, b) })),
-    norm: ['\uFEFFHeLLo, (Café)·“World”', 'A\u0085.\u2003B', '🇰🇷/트리', 'x--x_y:z;'].map(text => ({ text, want: core.normEntity(text) })),
+    norm: ['\uFEFFHeLLo, (Café)·“World”', 'A\u0085.\u2003B', '🇰🇷/트리', 'x--x_y:z;', '지식 트리(Knowledge)', '‘홍길동’ “님”', 'İSTANBUL', 'ΟΔΟΣ.'].map(text => ({ text, want: core.normEntity(text) })),
     shared: [
       { a: ['A', 'Alpha.One', 'Alpha (one)', 'BETA TWO', '한 글', '😀', '😀😀'], b: ['beta two', 'AlphaOne', '한글', '😀😀', 'A', '😀'] },
       { a: ['x'], b: ['X'] },
+      { a: ['지식 트리', '서울', '서울', '가', 'İ'], b: ['지식트리', '(서울)', '가', 'i\u0307'] },
     ].map(x => ({ ...x, want: core.sharedEntities(x.a, x.b) })),
     mergeScore: scores.map(args => ({ args, want: core.mergeScore(...args) })),
     mergeCheck: mergeChecks.map(args => ({ args, want: core.isMergeCandidate(...args) })),
-    rrf: [[], [[id(11), id(10)], [id(10), id(11)]], [[id(10), id(13), id(13), id(11)], [id(11), id(10)], [], [id(14), id(11)]]].map(lists => ({ lists, want: core.rrf(lists) })),
-    keyword: [{ text: 'CAfé\uFEFF검색' }, { text: 'absent', limit: 7 }, { text: '첫째', limit: -2 }].map(x => ({ ...x, want: core.keywordRank(state, x.text, x.limit) })),
+    rrf: [[], [[id(11), id(10)], [id(10), id(11)]], [[id(10), id(13), id(13), id(11)], [id(11), id(10)], [], [id(14), id(11)]],
+      [['b', 'A', 'a', 'B'], ['B', 'a', 'A', 'b']], [['node-10', 'node-2'], ['node-2', 'node-10']],
+      [[id(10).toUpperCase(), id(10)], [id(10), id(10).toUpperCase()]], [['x', 'y', 'z'], ['z', 'y', 'x'], ['y']]].map(lists => ({ lists, want: core.rrf(lists) })),
+    keyword: [{ text: 'CAfé\uFEFF검색' }, { text: 'absent', limit: 7 }, { text: '첫째', limit: -2 }, { text: '하위 검색 자료' }, { text: '' }, { text: 'trees', limit: 0 }].map(x => ({ ...x, want: core.keywordRank(state, x.text, x.limit) })),
     structure: [state.processed, [id(1)], [id(99)], []].map(processed => ({ processed, want: core.structureIds({ ...state, processed }) })),
     rrfCandidates: rrfInputs.map(x => ({ ...x, want: core.rrfCandidates(state, x.keyword, x.dense, x.limit) })),
-    clefText: [{ id: id(20) }, { id: id(20), chars: 1 }, { id: id(20), chars: 0 }, { id: id(22), chars: 14 }].map(x =>
+    clefText: [{ id: id(20) }, { id: id(20), chars: 1 }, { id: id(20), chars: 0 }, { id: id(22), chars: 14 }, { id: id(20), chars: 3 }, { id: id(20), chars: 4 }, { id: id(20), chars: 12 }, { id: id(24) }, { id: id(21), chars: -1 }].map(x =>
       ({ ...x, want: JSON.stringify(core.clefCandidateText(state, core.byId(state, x.id)!, x.chars)) })),
     clefCandidates: clefInputs.map(x => ({ ...x, want: JSON.stringify(core.clefCandidates(state, x.ids, x.chars)) })),
     clefOption: [-1, 0, 23, 100].map(index => ({ index, want: core.clefOption(index) })),
     clefChoice: ['context_0', 'context_001', 'uncertain', 'context_8', 'context_999999999999999999999', 'context_-1', 'context_1\n', 'context_１'].map(choice => ({ choice, ids: rankingIDs, want: core.clefChoiceIds(choice, rankingIDs) })),
     selection: selectionInputs.map(x => ({ ...x, want: core.selectNodes(x.input, x.threshold) })),
     descend: descending.map(x => ({ ...x, want: core.descend(state, x.query, vec, x.options) })),
+    // Exact cosine ties among ids whose localeCompare order differs from byte order.
+    descendTies: (() => {
+      // Root beam is 2, so chain children under each root to reach every id.
+      const ids = ['node-2', 'Node-2', 'node-10', 'b', 'A', 'a'];
+      const tied: TreeState = { ...core.emptyState(), nodes: [
+        ...ids.map((x, i) => ({ ...node(90 + i), id: x })),
+        ...ids.map((x, i) => ({ ...node(70 + i), id: `${x}/child`, parent_id: x, depth: 1 })),
+      ] };
+      return { state: tied, want: core.descend(tied, [1, 0], () => [2, 0], { top: 20, theta0: 0 }), sweep: core.sweepPairs(tied, () => [1, 0], 0) };
+    })(),
     overlap: [[10, 11], [10, 12], [10, 24], [20, 22]].map(([a, b]) => ({ a: id(a), b: id(b), want: core.titleOverlap(core.byId(state, id(a))!, core.byId(state, id(b))!) })),
     mergeCandidates: [{ id: id(10) }, { id: id(13) }, { id: id(15) }, { id: id(16) }, { id: id(10), strict: 0.99 }].map(x => ({ ...x, want: core.mergeCandidates(state, x.id, vec, { strict: x.strict }) })),
     sweep: [undefined, 0.85, 0].map(threshold => ({ threshold, want: core.sweepPairs(state, vec, threshold) })),

@@ -1,11 +1,12 @@
 package deliver
 
 import (
-	"encoding/json"
-	"os"
-	"reflect"
+	"errors"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
+	"knowledgetree/internal/golden"
 	"knowledgetree/internal/jsstr"
 	"knowledgetree/internal/tree"
 )
@@ -21,7 +22,7 @@ func TestDeliveryGolden(t *testing.T) {
 		Present          []string
 	}
 	var fixture struct {
-		State tree.TreeState
+		State tree.Snapshot
 		Docs  map[string]string
 		UTF8  []struct {
 			Text  string
@@ -46,13 +47,7 @@ func TestDeliveryGolden(t *testing.T) {
 			Bytes                    int
 		}
 	}
-	raw, err := os.ReadFile("../../parity/golden/delivery.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(raw, &fixture); err != nil {
-		t.Fatal(err)
-	}
+	golden.Load(t, "delivery.json", &fixture)
 	for _, tc := range fixture.UTF8 {
 		if got := UTF8Bytes(tc.Text); got != tc.Bytes {
 			t.Errorf("UTF8Bytes(%q) = %d, want %d", tc.Text, got, tc.Bytes)
@@ -61,8 +56,11 @@ func TestDeliveryGolden(t *testing.T) {
 	for _, tc := range fixture.Order {
 		t.Run("order/"+tc.Name, func(t *testing.T) {
 			got := OrderV3(fixture.State, tc.Selected, tc.Query, fixture.Docs, tc.Cap)
-			if !reflect.DeepEqual(got.IDs, tc.Want.IDs) || !reflect.DeepEqual(got.Rules, tc.Want.Rules) {
-				t.Fatalf("got ids=%v rules=%v; want ids=%v rules=%v", got.IDs, got.Rules, tc.Want.IDs, tc.Want.Rules)
+			if diff := cmp.Diff(tc.Want.IDs, got.IDs); diff != "" {
+				t.Errorf("OrderV3 ids mismatch (-want +got):\n%s", diff)
+			}
+			if diff := cmp.Diff(tc.Want.Rules, got.Rules); diff != "" {
+				t.Errorf("OrderV3 rules mismatch (-want +got):\n%s", diff)
 			}
 		})
 	}
@@ -72,8 +70,8 @@ func TestDeliveryGolden(t *testing.T) {
 			if tc.Budget != nil {
 				budget = append(budget, *tc.Budget)
 			}
-			if got := Budgeted(tc.IDs, fixture.Docs, budget...); !reflect.DeepEqual(got, tc.Want) {
-				t.Fatalf("got %+v; want %+v", got, tc.Want)
+			if diff := cmp.Diff(tc.Want, Budgeted(tc.IDs, fixture.Docs, budget...)); diff != "" {
+				t.Errorf("Budgeted(%v) mismatch (-want +got):\n%s", tc.IDs, diff)
 			}
 		})
 	}
@@ -85,8 +83,9 @@ func TestDeliveryGolden(t *testing.T) {
 				Existing: opt.Existing, Pending: stringSet(opt.Pending), Present: stringSet(opt.Present),
 			})
 			if tc.Error != "" {
-				if err == nil || err.Error() != tc.Error {
-					t.Fatalf("got error %v; want %q", err, tc.Error)
+				want := map[string]error{"invalid_tree_combined_budget": ErrInvalidTreeCombinedBudget, "tree_budget_exhausted": ErrTreeBudgetExhausted}[tc.Error]
+				if want == nil || !errors.Is(err, want) || err.Error() != tc.Error {
+					t.Errorf("TreeDeliveryPacket error = %v, want %q", err, tc.Error)
 				}
 				return
 			}
@@ -99,10 +98,10 @@ func TestDeliveryGolden(t *testing.T) {
 				for i < min(len(got), len(tc.Want)) && got[i] == tc.Want[i] {
 					i++
 				}
-				t.Fatalf("packet differs at byte %d:\n got %q\nwant %q", i, got[max(0, i-16):min(i+48, len(got))], tc.Want[max(0, i-16):min(i+48, len(tc.Want))])
+				t.Errorf("packet differs at byte %d:\n got %q\nwant %q", i, got[max(0, i-16):min(i+48, len(got))], tc.Want[max(0, i-16):min(i+48, len(tc.Want))])
 			}
-			if len(got) != tc.Bytes {
-				t.Fatalf("got %d bytes; want %d", len(got), tc.Bytes)
+			if UTF8Bytes(got) != tc.Bytes {
+				t.Errorf("UTF8Bytes(packet) = %d, want %d", UTF8Bytes(got), tc.Bytes)
 			}
 		})
 	}

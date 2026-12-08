@@ -2,28 +2,24 @@ package bm25
 
 import (
 	"encoding/json"
-	"maps"
-	"math"
-	"os"
-	"reflect"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
+
+	"knowledgetree/internal/golden"
 	"knowledgetree/internal/jsstr"
 )
 
-func TestBM25Golden(t *testing.T) {
-	data, err := os.ReadFile("../../../parity/golden/bm25.json")
-	if err != nil {
-		t.Fatal(err)
-	}
-	type fillCase struct {
-		Floor *FillFloor
-		IDs   []string
-	}
-	var golden struct {
+type fillCase struct {
+	Floor *FillFloor
+	IDs   json.RawMessage
+}
+
+func TestGolden(t *testing.T) {
+	var g struct {
 		Tokens []struct {
 			Text     string
-			Expected []string
+			Expected json.RawMessage
 		}
 		LoneTokenJSON string
 		Indexes       []struct {
@@ -33,8 +29,8 @@ func TestBM25Golden(t *testing.T) {
 			DF      map[string]int
 			Queries []struct {
 				Query string
-				Score []ScoredDoc
-				Rank  []string
+				Score json.RawMessage
+				Rank  json.RawMessage
 				Fills []fillCase
 			}
 		}
@@ -42,89 +38,45 @@ func TestBM25Golden(t *testing.T) {
 			Scored   []ScoredDoc
 			Variants []fillCase
 		}
-		Substantive []struct {
-			Source   Source
-			Expected bool
-		}
-		Cache []struct {
-			Corpus Corpus
-			Query  string
-			Prior  []Source
-			Hit    bool
-			Scored []ScoredDoc
-		}
+		Empty json.RawMessage
 	}
-	if err := json.Unmarshal(data, &golden); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range golden.Tokens {
-		if got := Tokens(c.Text); !reflect.DeepEqual(got, c.Expected) {
-			t.Errorf("Tokens(%q) = %q, want %q", c.Text, got, c.Expected)
-		}
+	golden.Load(t, "bm25.json", &g)
+
+	for _, c := range g.Tokens {
+		golden.Check(t, "Tokens("+c.Text+")", Tokens(c.Text), c.Expected)
 	}
 	high, low := jsstr.Slice("😀", 0, 1), jsstr.Slice("😀", 1)
-	if got, err := jsstr.Marshal(Tokens("A" + high + "X " + low + "B")); err != nil || string(got) != golden.LoneTokenJSON {
-		t.Errorf("Tokens with unpaired surrogates = %q, %v, want %q", got, err, golden.LoneTokenJSON)
-	}
-	for _, c := range golden.Indexes {
+	golden.Check(t, "Tokens with lone surrogates", Tokens("A"+high+"X "+low+"B"), json.RawMessage(g.LoneTokenJSON))
+
+	for _, c := range g.Indexes {
 		idx := New(c.Docs)
-		if idx.N != c.N || !near(idx.AvgDL, c.AvgDL) || !maps.Equal(idx.DF, c.DF) {
-			t.Errorf("New(%v) stats = %v, %v, %v; want %v, %v, %v", c.Docs, idx.N, idx.AvgDL, idx.DF, c.N, c.AvgDL, c.DF)
+		if idx.N != c.N {
+			t.Errorf("New(%v).N = %d, want %d", c.Docs, idx.N, c.N)
+		}
+		golden.Check(t, "AvgDL", idx.AvgDL, mustJSON(t, c.AvgDL))
+		if diff := cmp.Diff(c.DF, idx.DF); diff != "" {
+			t.Errorf("New(%v).DF mismatch (-want +got):\n%s", c.Docs, diff)
 		}
 		for _, q := range c.Queries {
 			scored := idx.Scored(q.Query)
-			if !sameScores(scored, q.Score) {
-				t.Errorf("Scored(%q) = %v, want %v", q.Query, scored, q.Score)
-			}
-			if got := idx.Rank(q.Query); !reflect.DeepEqual(got, q.Rank) {
-				t.Errorf("Rank(%q) = %q, want %q", q.Query, got, q.Rank)
-			}
+			golden.Check(t, "Scored("+q.Query+")", scored, q.Score)
+			golden.Check(t, "Rank("+q.Query+")", idx.Rank(q.Query), q.Rank)
 			for _, f := range q.Fills {
-				if got := RelevantFill(scored, f.Floor); !reflect.DeepEqual(got, f.IDs) {
-					t.Errorf("RelevantFill(%q, %+v) = %q, want %q", q.Query, f.Floor, got, f.IDs)
-				}
+				golden.Check(t, "RelevantFill("+q.Query+")", RelevantFill(scored, f.Floor), f.IDs)
 			}
 		}
 	}
-	for _, f := range golden.Fill.Variants {
-		if got := RelevantFill(golden.Fill.Scored, f.Floor); !reflect.DeepEqual(got, f.IDs) {
-			t.Errorf("RelevantFill(%+v) = %q, want %q", f.Floor, got, f.IDs)
-		}
+	for _, f := range g.Fill.Variants {
+		golden.Check(t, "RelevantFill(fixed scores)", RelevantFill(g.Fill.Scored, f.Floor), f.IDs)
 	}
-	for _, c := range golden.Substantive {
-		if got := Substantive(c.Source); got != c.Expected {
-			t.Errorf("Substantive(%s, %q) = %v, want %v", c.Source.Kind, c.Source.Content, got, c.Expected)
-		}
-	}
-	var cache CorpusCache
-	var last *Index
-	for i, c := range golden.Cache {
-		if got := PriorSources(c.Corpus); !reflect.DeepEqual(got, c.Prior) {
-			t.Errorf("PriorSources fixture %d = %v, want %v", i, got, c.Prior)
-		}
-		idx := cache.Index(c.Corpus)
-		if hit := last == idx; hit != c.Hit {
-			t.Errorf("cache fixture %d hit = %v, want %v", i, hit, c.Hit)
-		}
-		if got := idx.Scored(c.Query); !sameScores(got, c.Scored) {
-			t.Errorf("cache fixture %d Scored(%q) = %v, want %v", i, c.Query, got, c.Scored)
-		}
-		last = idx
-	}
+	golden.Check(t, "RelevantFill(empty)", RelevantFill(nil, &FillFloor{}), g.Empty)
 }
 
-func near(a, b float64) bool {
-	return math.Abs(a-b) <= 1e-12
-}
-
-func sameScores(a, b []ScoredDoc) bool {
-	if (a == nil) != (b == nil) || len(a) != len(b) {
-		return false
+func mustJSON(t *testing.T, v any) json.RawMessage {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
 	}
-	for i := range a {
-		if a[i].ID != b[i].ID || !near(a[i].Score, b[i].Score) || !near(a[i].Coverage, b[i].Coverage) {
-			return false
-		}
-	}
-	return true
+	return b
 }

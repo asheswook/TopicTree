@@ -1,4 +1,5 @@
-import { clefBody } from '../reference/cracker/packages/knowledge-tree/core.ts';
+import { rawClef } from '../reference/cracker/packages/knowledge-tree/ai.ts';
+import { CLEF_UNCERTAIN, clefBody } from '../reference/cracker/packages/knowledge-tree/core.ts';
 import { budgeted, orderV3, renderTreePacket, treeDeliveryPacket, utf8Bytes, type DeliveryOptions } from '../reference/cracker/packages/knowledge-tree/deliver.ts';
 import type { ClefRequest, Fact, Link, Node, TreeState } from '../reference/cracker/packages/knowledge-tree/schema.ts';
 
@@ -19,7 +20,7 @@ function link(from: number, to: number): Link {
   return { from: id(100 + from), to: id(100 + to), kind: 'reference', evidence: [evidence(17)], confidence: 0.7, revision: 1 };
 }
 
-export function deliveryFixtures() {
+export function deliveryGoldens() {
   const root = id(101), child = id(102), archived = id(103), merged = id(107), missing = id(199);
   const processed = ids(1, 36);
   const state: TreeState = {
@@ -43,6 +44,7 @@ export function deliveryFixtures() {
   docs.set(id(22), '');
   docs.delete(id(23));
   docs.set(id(99), '검색'); // Not processed; never deliver it.
+  for (let n = 6; n <= 15; n++) docs.set(id(n), `하위 문서 ${n}번: ${'한국어 문장과 😀 이모지 '.repeat(n)}`);
 
   const utf8 = ['한글', '😀', '\u2028\u2029', '<&>\0', ''].map(text => ({ text, bytes: utf8Bytes(text) }));
   const order = [
@@ -72,6 +74,10 @@ export function deliveryFixtures() {
   const onlyFirstRanked = utf8Bytes(renderTreePacket({ ...full, items: full.items.slice(firstRanked, firstRanked + 1) }));
   const bare = utf8Bytes(renderTreePacket({ ...full, nodes: [], items: [] }));
   const existing = '이미 있는 참조 😀';
+  const ruleFull = treeDeliveryPacket(state, [root], '검색', docs, { message_id: id(100), selection: 'rrf' });
+  const ruleOnly = utf8Bytes(renderTreePacket({ ...ruleFull, items: ruleFull.items.filter(i => i.lane === 'rule') }));
+  const korean = treeDeliveryPacket(state, [child], '하위 문서', docs, { message_id: id(100), selection: 'aux' });
+  const koreanFit = utf8Bytes(renderTreePacket({ ...korean, items: korean.items.slice(0, 2) }));
   const packetCases: PacketCase[] = [
     { ...base, name: 'default rule reservation and ranked exchange escaping' },
     { ...base, name: 'exact combined byte limit', options: { ...base.options, combinedMaxBytes: partial + utf8Bytes(existing), existing } },
@@ -86,6 +92,10 @@ export function deliveryFixtures() {
     { ...base, name: 'pending overrides present and overlapping excluded rule is counted again', options: { ...base.options, pending: [id(20), id(22)], present: [id(20), id(21), id(36)] } },
     { name: 'archived and repeated nodes stay, missing and merged disappear, UTF-16 split and fact limit', selected: [archived, missing, merged, archived], query: '', options: { message_id: id(100), selection: 'aux', combinedMaxBytes: 4000 } },
     { name: 'no selection fills recent exchanges', selected: [], query: '', options: { message_id: id(100) } },
+    { name: 'rule slot alone fits; ranked lane empty', selected: [root], query: '검색', options: { message_id: id(100), selection: 'rrf', combinedMaxBytes: ruleOnly } },
+    { name: 'Korean ranked text trimmed exactly at boundary', selected: [child], query: '하위 문서', options: { message_id: id(100), selection: 'aux', combinedMaxBytes: koreanFit } },
+    { name: 'Korean ranked text one byte short', selected: [child], query: '하위 문서', options: { message_id: id(100), selection: 'aux', combinedMaxBytes: koreanFit - 1 } },
+    { name: 'existing Korean payload shrinks budget', selected: [root, child], query: '검색 하위', options: { message_id: id(100), combinedMaxBytes: 4000, existing: '기존 참조 '.repeat(200) } },
   ];
   const packets = packetCases.map(input => {
     const { pending, present, ...options } = input.options;
@@ -98,10 +108,52 @@ export function deliveryFixtures() {
       return { ...input, error: error.message };
     }
   });
-  return { state, docs: Object.fromEntries(docs), utf8, order, budgets, packets };
+  return { delivery: { state, docs: Object.fromEntries(docs), utf8, order, budgets, packets } };
 }
 
-export function clefFixtures() {
+async function answerCases() {
+  const request: ClefRequest = { incoming: '질문', recent_turns: [], candidates: [{ option: 'context_0', text: 'a' }, { option: 'context_7', text: 'b' }] };
+  const ctx = (v: unknown) => ({ answers: { context: { type: 'choice', choice: 'context_0', confidence: 0.5, probabilities: { context_0: 0.5, uncertain: 0.5 }, ...v as object } } });
+  const answers: [string, unknown][] = [
+    ['valid option', ctx({})],
+    ['valid uncertain with extra keys', { answers: { context: { type: 'choice', choice: 'uncertain', confidence: 1, probabilities: {}, extra: 1 }, other: 2 }, top: 3 }],
+    ['valid confidence bounds', ctx({ confidence: 0, probabilities: { context_7: 1, context_0: 0 } })],
+    ['prototype probability key is skipped', JSON.parse('{"answers":{"context":{"type":"choice","choice":"context_7","confidence":0.9,"probabilities":{"__proto__":0.5,"context_7":0.9}}}}')],
+    ['unknown choice', ctx({ choice: 'context_1' })],
+    ['choice is a node id', ctx({ choice: '00000000-0000-4000-8000-000000000001' })],
+    ['unknown probability key', ctx({ probabilities: { context_0: 0.5, context_3: 0.1 } })],
+    ['confidence above 1', ctx({ confidence: 1.01 })],
+    ['negative confidence', ctx({ confidence: -0.01 })],
+    ['probability above 1', ctx({ probabilities: { context_0: 2 } })],
+    ['probability not a number', ctx({ probabilities: { context_0: '0.5' } })],
+    ['wrong type', ctx({ type: 'score' })],
+    ['choice not a string', ctx({ choice: 0 })],
+    ['missing confidence', { answers: { context: { type: 'choice', choice: 'uncertain', probabilities: {} } } }],
+    ['missing probabilities', { answers: { context: { type: 'choice', choice: 'uncertain', confidence: 0.2 } } }],
+    ['probabilities is an array', ctx({ probabilities: [0.5] })],
+    ['missing context', { answers: {} }],
+    ['answers null', { answers: null }],
+    ['not an object', 'context_0'],
+    ['null', null],
+  ];
+  const out = [];
+  for (const [name, answer] of answers) {
+    try {
+      const raw = await rawClef({ clef: async () => answer }, request);
+      out.push({ name, answer: JSON.stringify(answer), want: { choice: raw.choice, confidence: raw.confidence, probabilities: raw.probabilities } });
+    } catch (error) {
+      const e = error as { code?: string; message: string };
+      out.push({ name, answer: JSON.stringify(answer), code: e.code, error: e.message });
+    }
+  }
+  return { request, cases: out };
+}
+
+export async function clefGoldens() {
+  return { body: clefFixtures(), answer: await answerCases(), constants: { uncertain: CLEF_UNCERTAIN } };
+}
+
+function clefFixtures() {
   const cases: { name: string; request: ClefRequest }[] = [
     { name: 'empty lists', request: { incoming: '새 질문', recent_turns: [], candidates: [] } },
     {
@@ -119,6 +171,10 @@ export function clefFixtures() {
         recent_turns: [{ role: 'user', text: `${'나'.repeat(1199)}😀x` }, { role: 'assistant', text: `${'다'.repeat(1198)}😀x` }],
         candidates: [{ option: 'context_0', text: `${'라'.repeat(1399)}😀x` }, { option: 'context_1', text: `${'마'.repeat(1398)}😀x` }],
       },
+    },
+    {
+      name: 'single Korean candidate with recent turn',
+      request: { incoming: '지식 트리에서 지난번 회의 내용을 찾아줘', recent_turns: [{ role: 'user', text: '회의록 정리' }], candidates: [{ option: 'context_0', text: '회의 · (회의록, 미팅) · ⊂ 업무 · 3월 회의에서 예산 확정' }] },
     },
     {
       name: 'object-key behavior before request schema validation',

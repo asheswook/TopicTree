@@ -1,12 +1,19 @@
 package tree
 
+// Forgotten is the result of ForgetExchanges.
 type Forgotten struct {
-	State   TreeState `json:"state"`
-	Touched []string  `json:"touched"`
-	Removed []string  `json:"removed"`
+	State   Snapshot `json:"state"`
+	Touched []string `json:"touched"`
+	Removed []string `json:"removed"`
 }
 
-func ForgetExchanges(state TreeState, ids []string) (Forgotten, error) {
+// ForgetExchanges removes exchanges from a copy of state: their memberships,
+// every fact evidence and link evidence citing them (facts and links left
+// without evidence go too), and then, repeatedly, every live node left with no
+// owners, mentions, facts or live children, together with the merged
+// tombstones whose chain ends at it. Touched lists surviving nodes whose
+// content changed or that lost a child; Removed lists the deleted node ids.
+func ForgetExchanges(state Snapshot, ids []string) (Forgotten, error) {
 	s, gone := Clone(state), map[string]bool{}
 	for _, id := range ids {
 		gone[id] = true
@@ -56,6 +63,8 @@ func ForgetExchanges(state TreeState, ids []string) (Forgotten, error) {
 	}
 	for changed := true; changed; {
 		changed = false
+		// upstream: iterates a list of live nodes taken before the pass, while
+		// the child check sees removals made earlier in the same pass.
 		for _, n := range Live(s) {
 			if len(n.Owners) > 0 || len(n.Mentions) > 0 || len(n.Summary) > 0 || hasChildren(s, n.ID) {
 				continue
@@ -76,5 +85,9 @@ func ForgetExchanges(state TreeState, ids []string) (Forgotten, error) {
 	if err := ValidateState(s); err != nil {
 		return Forgotten{}, err
 	}
-	return Forgotten{s, filter(Unique(touchOrder), func(id string) bool { return touched[id] && ByID(s, id) != nil }), removed}, nil
+	return Forgotten{
+		State:   s,
+		Touched: filter(Unique(touchOrder), func(id string) bool { return touched[id] && ByID(s, id) != nil }),
+		Removed: removed,
+	}, nil
 }

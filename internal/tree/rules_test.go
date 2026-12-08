@@ -3,86 +3,29 @@ package tree
 import (
 	"encoding/json"
 	"fmt"
-	"math"
-	"os"
-	"reflect"
 	"testing"
 
+	"knowledgetree/internal/golden"
 	"knowledgetree/internal/jsstr"
 )
 
-type rulesCase struct {
-	Want json.RawMessage
-}
-
+// checkRulesCases runs every fixture of f[name] through run and compares the
+// result with the fixture's "want".
 func checkRulesCases[T any](t *testing.T, f map[string]json.RawMessage, name string, run func(T) any) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
-		type entry struct {
-			rulesCase
-		}
 		var inputs []T
-		var entries []entry
+		var wants []struct{ Want json.RawMessage }
 		if err := json.Unmarshal(f[name], &inputs); err != nil {
 			t.Fatal(err)
 		}
-		if err := json.Unmarshal(f[name], &entries); err != nil {
+		if err := json.Unmarshal(f[name], &wants); err != nil {
 			t.Fatal(err)
 		}
 		for i, input := range inputs {
-			checkRulesResult(t, i, run(input), entries[i].Want)
+			golden.Check(t, fmt.Sprintf("%s[%d] %+v", name, i, input), run(input), wants[i].Want)
 		}
 	})
-}
-
-func checkRulesResult(t *testing.T, i int, got any, want json.RawMessage) {
-	t.Helper()
-	gotJSON, err := jsstr.Marshal(got)
-	if err != nil {
-		t.Fatal(err)
-	}
-	var a, b any
-	if err := json.Unmarshal(gotJSON, &a); err != nil {
-		t.Fatal(err)
-	}
-	if err := json.Unmarshal(want, &b); err != nil {
-		t.Fatal(err)
-	}
-	if !sameRulesValue(a, b) {
-		t.Errorf("case %d: got %s, want %s", i, gotJSON, want)
-	}
-}
-
-func sameRulesValue(got, want any) bool {
-	switch a := got.(type) {
-	case []any:
-		b, ok := want.([]any)
-		if !ok || len(a) != len(b) {
-			return false
-		}
-		for i := range a {
-			if !sameRulesValue(a[i], b[i]) {
-				return false
-			}
-		}
-		return true
-	case map[string]any:
-		b, ok := want.(map[string]any)
-		if !ok || len(a) != len(b) {
-			return false
-		}
-		for k, v := range a {
-			if w, ok := b[k]; !ok || !sameRulesValue(v, w) {
-				return false
-			}
-		}
-		return true
-	case float64:
-		b, ok := want.(float64)
-		return ok && math.Abs(a-b) <= 1e-12
-	default:
-		return reflect.DeepEqual(got, want)
-	}
 }
 
 func rulesOptional[T any](v *T) []T {
@@ -101,15 +44,9 @@ func rulesJSONString(v any) string {
 }
 
 func TestRulesGolden(t *testing.T) {
-	data, err := os.ReadFile("../../parity/golden/rules.json")
-	if err != nil {
-		t.Fatal(err)
-	}
 	var f map[string]json.RawMessage
-	if err := json.Unmarshal(data, &f); err != nil {
-		t.Fatal(err)
-	}
-	var state TreeState
+	golden.Load(t, "rules.json", &f)
+	var state Snapshot
 	var vectors map[string][]float64
 	var clustering [][]float64
 	for _, field := range []struct {
@@ -121,6 +58,59 @@ func TestRulesGolden(t *testing.T) {
 		}
 	}
 	vec := func(id string) []float64 { return vectors[id] }
+	t.Run("dense 1024", func(t *testing.T) {
+		var c struct {
+			Vectors [][]float64
+			IDs     []string
+			Query   []float64
+			Want    json.RawMessage
+		}
+		if err := json.Unmarshal(f["dense"], &c); err != nil {
+			t.Fatal(err)
+		}
+		if len(c.Query) != KnowledgeEmbeddingDimensions {
+			t.Fatalf("dense query has %d dimensions, want %d", len(c.Query), KnowledgeEmbeddingDimensions)
+		}
+		table := map[string][]float64{}
+		for i, id := range c.IDs {
+			table[id] = c.Vectors[i]
+		}
+		vec := func(id string) []float64 { return table[id] }
+		cosines := make([]float64, len(c.Vectors))
+		for i, v := range c.Vectors {
+			cosines[i] = Cosine(c.Query, v)
+		}
+		clusters := Agglomerate(c.Vectors, AgglomerateOptions{K: new(4)})
+		golden.Check(t, "dense", struct {
+			Cosine         []float64      `json:"cosine"`
+			Descend        []DescentScore `json:"descend"`
+			Merge          []PairScore    `json:"merge"`
+			Sweep          []PairScore    `json:"sweep"`
+			Parents        [][]string     `json:"parents"`
+			Cross          []LinkPair     `json:"cross"`
+			Agglomerate    [][]int        `json:"agglomerate"`
+			AgglomerateMin [][]int        `json:"agglomerateMin"`
+			Silhouette     float64        `json:"silhouette"`
+			Gap            float64        `json:"gap"`
+			Linkage        float64        `json:"linkage"`
+			Split          *SplitProposal `json:"split"`
+			SplitK4        *SplitProposal `json:"splitK4"`
+		}{
+			Cosine:         cosines,
+			Descend:        Descend(state, c.Query, vec, DescentOptions{Top: new(8), Theta0: new(0.0)}),
+			Merge:          MergeCandidates(state, c.IDs[0], vec, 0),
+			Sweep:          SweepPairs(state, vec, 0),
+			Parents:        ParentClusters(state, vec, ParentClusterOptions{MinSim: new(0.0)}),
+			Cross:          CrossLinkCandidates(state, c.IDs[3], []string{"common", "Alpha.One"}, true, vec, CrossLinkOptions{MaxGoverns: new(8)}),
+			Agglomerate:    clusters,
+			AgglomerateMin: Agglomerate(c.Vectors, AgglomerateOptions{MinSim: new(0.2), MaxSize: new(5)}),
+			Silhouette:     Silhouette(c.Vectors, clusters),
+			Gap:            ClusterGap(c.Vectors, clusters),
+			Linkage:        MeanLinkage(c.Vectors, []int{0, 1, 2, 3, 12}),
+			Split:          ProposeSplit(c.Vectors),
+			SplitK4:        ProposeSplit(c.Vectors, SplitOptions{Ks: []int{2, 3, 4}, MinSize: new(2)}),
+		}, c.Want)
+	})
 	t.Run("seeded tree", func(t *testing.T) {
 		var c struct {
 			Vectors  map[string][]float64
@@ -133,10 +123,15 @@ func TestRulesGolden(t *testing.T) {
 			t.Fatal(err)
 		}
 		vec := func(id string) []float64 { return c.Vectors[id] }
-		checkRulesResult(t, 0, map[string]any{
-			"descend": Descend(state, c.Query, vec), "merge": MergeCandidates(state, c.NodeID, vec),
-			"sweep": SweepPairs(state, vec), "parents": ParentClusters(state, vec),
-			"cross": CrossLinkCandidates(state, c.NodeID, c.Entities, true, vec),
+		golden.Check(t, "seeded tree", struct {
+			Descend []DescentScore `json:"descend"`
+			Merge   []PairScore    `json:"merge"`
+			Sweep   []PairScore    `json:"sweep"`
+			Parents [][]string     `json:"parents"`
+			Cross   []LinkPair     `json:"cross"`
+		}{
+			Descend(state, c.Query, vec), MergeCandidates(state, c.NodeID, vec), SweepPairs(state, vec),
+			ParentClusters(state, vec), CrossLinkCandidates(state, c.NodeID, c.Entities, true, vec),
 		}, c.Want)
 	})
 	checkRulesCases(t, f, "theta", func(c struct{ Args []float64 }) any { return Theta(int(c.Args[0]), c.Args[1:]...) })
@@ -197,6 +192,17 @@ func TestRulesGolden(t *testing.T) {
 	}) any {
 		return Descend(state, c.Query, vec, c.Options)
 	})
+	t.Run("descend ties", func(t *testing.T) {
+		var c struct {
+			State       Snapshot
+			Want, Sweep json.RawMessage
+		}
+		if err := json.Unmarshal(f["descendTies"], &c); err != nil {
+			t.Fatal(err)
+		}
+		golden.Check(t, "Descend with exact ties", Descend(c.State, []float64{1, 0}, func(string) []float64 { return []float64{2, 0} }, DescentOptions{Top: new(20), Theta0: new(0.0)}), c.Want)
+		golden.Check(t, "SweepPairs with exact ties", SweepPairs(c.State, func(string) []float64 { return []float64{1, 0} }, 0), c.Sweep)
+	})
 	checkRulesCases(t, f, "overlap", func(c struct{ A, B string }) any { return TitleOverlap(*ByID(state, c.A), *ByID(state, c.B)) })
 	checkRulesCases(t, f, "mergeCandidates", func(c struct {
 		ID     string
@@ -207,8 +213,8 @@ func TestRulesGolden(t *testing.T) {
 	checkRulesCases(t, f, "sweep", func(c struct{ Threshold *float64 }) any { return SweepPairs(state, vec, rulesOptional(c.Threshold)...) })
 	t.Run("pair", func(t *testing.T) {
 		var c struct {
-			rulesCase
 			A, B, Kind, Missing string
+			Want                json.RawMessage
 		}
 		if err := json.Unmarshal(f["pair"], &c); err != nil {
 			t.Fatal(err)
@@ -216,10 +222,17 @@ func TestRulesGolden(t *testing.T) {
 		memo := map[string]int{}
 		before := AskedRecently(state, memo, c.Kind, c.A, c.B)
 		Remember(state, memo, c.Kind, c.A, c.B)
-		checkRulesResult(t, 0, map[string]any{
-			"memo": memo, "recentBefore": before, "recentAfter": AskedRecently(state, memo, c.Kind, c.B, c.A),
-			"recentGapZero": AskedRecently(state, memo, c.Kind, c.A, c.B, 0), "otherKind": AskedRecently(state, memo, "link", c.B, c.A),
-			"key": PairKey(c.A, c.B), "revision": RevisionSum(state, c.A, c.Missing),
+		golden.Check(t, "pair memo", struct {
+			Memo          map[string]int `json:"memo"`
+			RecentBefore  bool           `json:"recentBefore"`
+			RecentAfter   bool           `json:"recentAfter"`
+			RecentGapZero bool           `json:"recentGapZero"`
+			OtherKind     bool           `json:"otherKind"`
+			Key           string         `json:"key"`
+			Revision      int            `json:"revision"`
+		}{
+			memo, before, AskedRecently(state, memo, c.Kind, c.B, c.A), AskedRecently(state, memo, c.Kind, c.A, c.B, 0),
+			AskedRecently(state, memo, "link", c.B, c.A), PairKey(c.A, c.B), RevisionSum(state, c.A, c.Missing),
 		}, c.Want)
 	})
 	checkRulesCases(t, f, "agglomerate", func(c struct {
@@ -230,7 +243,10 @@ func TestRulesGolden(t *testing.T) {
 	})
 	checkRulesCases(t, f, "linkage", func(c struct{ Idx []int }) any { return MeanLinkage(clustering, c.Idx) })
 	checkRulesCases(t, f, "clusterMetrics", func(c struct{ Clusters [][]int }) any {
-		return map[string]float64{"silhouette": Silhouette(clustering, c.Clusters), "gap": ClusterGap(clustering, c.Clusters)}
+		return struct {
+			Silhouette float64 `json:"silhouette"`
+			Gap        float64 `json:"gap"`
+		}{Silhouette(clustering, c.Clusters), ClusterGap(clustering, c.Clusters)}
 	})
 	checkRulesCases(t, f, "split", func(c struct{ Options SplitOptions }) any { return ProposeSplit(clustering, c.Options) })
 	checkRulesCases(t, f, "parent", func(c struct{ Options ParentClusterOptions }) any { return ParentClusters(state, vec, c.Options) })

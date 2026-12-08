@@ -1,0 +1,158 @@
+{
+ "request": {
+  "incoming": "질문",
+  "recent_turns": [],
+  "candidates": [
+   {
+    "option": "context_0",
+    "text": "a"
+   },
+   {
+    "option": "context_7",
+    "text": "b"
+   }
+  ]
+ },
+ "cases": [
+  {
+   "name": "valid option",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":0.5,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "want": {
+    "choice": "context_0",
+    "confidence": 0.5,
+    "probabilities": {
+     "context_0": 0.5,
+     "uncertain": 0.5
+    }
+   }
+  },
+  {
+   "name": "valid uncertain with extra keys",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"uncertain\",\"confidence\":1,\"probabilities\":{},\"extra\":1},\"other\":2},\"top\":3}",
+   "want": {
+    "choice": "uncertain",
+    "confidence": 1,
+    "probabilities": {}
+   }
+  },
+  {
+   "name": "valid confidence bounds",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":0,\"probabilities\":{\"context_7\":1,\"context_0\":0}}}}",
+   "want": {
+    "choice": "context_0",
+    "confidence": 0,
+    "probabilities": {
+     "context_7": 1,
+     "context_0": 0
+    }
+   }
+  },
+  {
+   "name": "prototype probability key is skipped",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_7\",\"confidence\":0.9,\"probabilities\":{\"__proto__\":0.5,\"context_7\":0.9}}}}",
+   "want": {
+    "choice": "context_7",
+    "confidence": 0.9,
+    "probabilities": {
+     "context_7": 0.9
+    }
+   }
+  },
+  {
+   "name": "unknown choice",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_1\",\"confidence\":0.5,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid choice"
+  },
+  {
+   "name": "choice is a node id",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"00000000-0000-4000-8000-000000000001\",\"confidence\":0.5,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid choice"
+  },
+  {
+   "name": "unknown probability key",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":0.5,\"probabilities\":{\"context_0\":0.5,\"context_3\":0.1}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid choice"
+  },
+  {
+   "name": "confidence above 1",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":1.01,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "negative confidence",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":-0.01,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "probability above 1",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":0.5,\"probabilities\":{\"context_0\":2}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "probability not a number",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":0.5,\"probabilities\":{\"context_0\":\"0.5\"}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "wrong type",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"score\",\"choice\":\"context_0\",\"confidence\":0.5,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "choice not a string",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":0,\"confidence\":0.5,\"probabilities\":{\"context_0\":0.5,\"uncertain\":0.5}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "missing confidence",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"uncertain\",\"probabilities\":{}}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "missing probabilities",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"uncertain\",\"confidence\":0.2}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "probabilities is an array",
+   "answer": "{\"answers\":{\"context\":{\"type\":\"choice\",\"choice\":\"context_0\",\"confidence\":0.5,\"probabilities\":[0.5]}}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "missing context",
+   "answer": "{\"answers\":{}}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "answers null",
+   "answer": "{\"answers\":null}",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "not an object",
+   "answer": "\"context_0\"",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  },
+  {
+   "name": "null",
+   "answer": "null",
+   "code": "clef_unavailable",
+   "error": "Classifier returned an invalid answer"
+  }
+ ]
+}

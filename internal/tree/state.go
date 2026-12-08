@@ -1,4 +1,10 @@
-// Package tree implements the knowledge tree's state, operations, and scoring rules without I/O.
+// Package tree is the pure knowledge tree: its data model (schema.ts), the
+// rules, candidate generation and selection helpers (core.ts) and exchange
+// removal (forget.ts). It does no I/O.
+//
+// Functions that change a tree take a Snapshot by value, work on a deep copy
+// and either return a new valid state or an error. Invariant violations are
+// *Error values carrying upstream's TreeError code.
 package tree
 
 import (
@@ -11,9 +17,14 @@ import (
 	"knowledgetree/internal/jsstr"
 )
 
-type TreeError struct{ Code, Detail string }
+// Error is an invariant violation (upstream TreeError). Code is a stable
+// machine-readable code such as "parent_cycle"; Detail is usually the
+// offending node or exchange id and may be empty.
+type Error struct{ Code, Detail string }
 
-func (e *TreeError) Error() string {
+// Error returns "code:detail", or "code" when Detail is empty, exactly like
+// upstream's TreeError message.
+func (e *Error) Error() string {
 	if e.Detail != "" {
 		return e.Code + ":" + e.Detail
 	}
@@ -25,6 +36,7 @@ const (
 	maxEntities = 40
 )
 
+// Unique returns xs without repeated elements, keeping first occurrences.
 func Unique[T comparable](xs []T) []T {
 	out := make([]T, 0, len(xs))
 	seen := make(map[T]bool, len(xs))
@@ -37,17 +49,18 @@ func Unique[T comparable](xs []T) []T {
 	return out
 }
 
-func EmptyState() TreeState {
-	return TreeState{Nodes: []Node{}, Links: []Link{}, Processed: []string{}, Sequence: map[string]int{}, Noise: []string{}, Entities: map[string][]string{}}
+// EmptyState returns a tree with no nodes, links or exchanges.
+func EmptyState() Snapshot {
+	return Snapshot{Nodes: []Node{}, Links: []Link{}, Processed: []string{}, Sequence: map[string]int{}, Noise: []string{}, Entities: map[string][]string{}}
 }
 
 func clonePtr[T any](x *T) *T {
 	if x == nil {
 		return nil
 	}
-	v := *x
-	return &v
+	return new(*x)
 }
+
 func cloneFacts(fs []Fact) []Fact {
 	out := slices.Clone(fs)
 	for i := range out {
@@ -55,14 +68,21 @@ func cloneFacts(fs []Fact) []Fact {
 	}
 	return out
 }
+
 func cloneNode(n Node) Node {
 	n.ParentID, n.MergedInto, n.EmbeddedSHA256 = clonePtr(n.ParentID), clonePtr(n.MergedInto), clonePtr(n.EmbeddedSHA256)
 	n.Aliases, n.Entities, n.Owners, n.Mentions = slices.Clone(n.Aliases), slices.Clone(n.Entities), slices.Clone(n.Owners), slices.Clone(n.Mentions)
 	n.Summary = cloneFacts(n.Summary)
 	return n
 }
-func cloneLink(l Link) Link { l.Evidence = slices.Clone(l.Evidence); return l }
-func Clone(s TreeState) TreeState {
+
+func cloneLink(l Link) Link {
+	l.Evidence = slices.Clone(l.Evidence)
+	return l
+}
+
+// Clone returns a deep copy of s (upstream structuredClone).
+func Clone(s Snapshot) Snapshot {
 	s.Nodes, s.Links = slices.Clone(s.Nodes), slices.Clone(s.Links)
 	for i := range s.Nodes {
 		s.Nodes[i] = cloneNode(s.Nodes[i])
@@ -87,10 +107,13 @@ func filter[T any](xs []T, keep func(T) bool) []T {
 	return out
 }
 
-func Live(s TreeState) []Node {
-	return filter(s.Nodes, func(n Node) bool { return n.Status != "merged" })
+// Live returns every node that is not merged.
+func Live(s Snapshot) []Node {
+	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged })
 }
-func ByID(s TreeState, id string) *Node {
+
+// ByID returns a pointer into s.Nodes, or nil.
+func ByID(s Snapshot, id string) *Node {
 	for i := range s.Nodes {
 		if s.Nodes[i].ID == id {
 			return &s.Nodes[i]
@@ -98,12 +121,19 @@ func ByID(s TreeState, id string) *Node {
 	}
 	return nil
 }
-func Children(s TreeState, id string) []Node {
-	return filter(s.Nodes, func(n Node) bool { return n.Status != "merged" && pointsTo(n.ParentID, id) })
+
+// Children returns the live nodes whose parent is id.
+func Children(s Snapshot, id string) []Node {
+	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged && pointsTo(n.ParentID, id) })
 }
+
 func pointsTo(p *string, id string) bool { return p != nil && *p == id }
-func nonempty(p *string) bool            { return p != nil && *p != "" }
-func Ancestors(s TreeState, id string) []Node {
+
+// nonempty is JavaScript truthiness of a nullable id.
+func nonempty(p *string) bool { return p != nil && *p != "" }
+
+// Ancestors returns the parent chain of id, nearest first, at most 64 nodes.
+func Ancestors(s Snapshot, id string) []Node {
 	out := []Node{}
 	n := ByID(s, id)
 	for n != nil && nonempty(n.ParentID) && len(out) < 64 {
@@ -114,7 +144,9 @@ func Ancestors(s TreeState, id string) []Node {
 	}
 	return out
 }
-func Descendants(s TreeState, id string) []Node {
+
+// Descendants returns every live node below id, depth-first from the last child.
+func Descendants(s Snapshot, id string) []Node {
 	out, stack, seen := []Node{}, []string{id}, map[string]bool{}
 	for len(stack) != 0 {
 		cur := stack[len(stack)-1]
@@ -129,34 +161,34 @@ func Descendants(s TreeState, id string) []Node {
 	}
 	return out
 }
-func RootOf(s TreeState, id string) string {
+
+// RootOf returns the topmost ancestor of id, or id itself.
+func RootOf(s Snapshot, id string) string {
 	if as := Ancestors(s, id); len(as) > 0 {
 		return as[len(as)-1].ID
 	}
 	return id
 }
-func Related(s TreeState, a, b string) bool {
-	for _, n := range Ancestors(s, a) {
-		if n.ID == b {
-			return true
-		}
-	}
-	for _, n := range Ancestors(s, b) {
-		if n.ID == a {
-			return true
-		}
-	}
-	return false
+
+// Related reports whether one of a and b is an ancestor of the other.
+func Related(s Snapshot, a, b string) bool {
+	isID := func(id string) func(Node) bool { return func(n Node) bool { return n.ID == id } }
+	return slices.ContainsFunc(Ancestors(s, a), isID(b)) || slices.ContainsFunc(Ancestors(s, b), isID(a))
 }
-func Members(s TreeState, n Node) []string {
-	out := append(append([]string{}, n.Owners...), n.Mentions...)
+
+// Members returns the exchanges a node delivers: its own owners and mentions
+// followed by those of all live descendants.
+func Members(s Snapshot, n Node) []string {
+	out := slices.Concat(n.Owners, n.Mentions)
 	for _, d := range Descendants(s, n.ID) {
 		out = append(out, d.Owners...)
 		out = append(out, d.Mentions...)
 	}
 	return Unique(out)
 }
-func OwnerNodeOf(s TreeState, exchange string) *Node {
+
+// OwnerNodeOf returns the first node (merged or not) owning the exchange, or nil.
+func OwnerNodeOf(s Snapshot, exchange string) *Node {
 	for i := range s.Nodes {
 		if slices.Contains(s.Nodes[i].Owners, exchange) {
 			return &s.Nodes[i]
@@ -164,17 +196,19 @@ func OwnerNodeOf(s TreeState, exchange string) *Node {
 	}
 	return nil
 }
-func NoiseOnly(s TreeState, n Node) bool {
-	for _, o := range n.Owners {
-		if !slices.Contains(s.Noise, o) {
-			return false
-		}
-	}
-	return len(n.Owners) > 0
+
+// NoiseOnly reports whether the node owns exchanges and all of them are noise.
+func NoiseOnly(s Snapshot, n Node) bool {
+	return len(n.Owners) > 0 && !slices.ContainsFunc(n.Owners, func(o string) bool { return !slices.Contains(s.Noise, o) })
 }
-func CandidateNodes(s TreeState) []Node {
-	return filter(s.Nodes, func(n Node) bool { return n.Status != "merged" && !NoiseOnly(s, n) })
+
+// CandidateNodes returns the search and selection candidates: all live nodes,
+// parents included, except nodes that only hold greetings.
+func CandidateNodes(s Snapshot) []Node {
+	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged && !NoiseOnly(s, n) })
 }
+
+// NodeText joins the title, aliases and summary fact texts with newlines.
 func NodeText(n Node) string {
 	parts := append([]string{n.Title}, n.Aliases...)
 	for _, f := range n.Summary {
@@ -182,31 +216,43 @@ func NodeText(n Node) string {
 	}
 	return strings.Join(parts, "\n")
 }
+
+// EmbedText is the text embedded for a node: NodeText cut to 4000 UTF-16 units.
 func EmbedText(n Node) string { return jsstr.Slice(NodeText(n), 0, 4000) }
+
+// SHA256Hex hashes the UTF-8 encoding of text (lone surrogates become U+FFFD,
+// as TextEncoder does) and returns lowercase hex.
 func SHA256Hex(text string) string {
 	sum := sha256.Sum256([]byte(jsstr.ToUTF8(text)))
 	return hex.EncodeToString(sum[:])
 }
-func nodeIndex(s TreeState) map[string]*Node {
+
+// nodeIndex maps ids to nodes; like new Map(...) upstream, the last node of a
+// duplicated id wins.
+func nodeIndex(s Snapshot) map[string]*Node {
 	ids := make(map[string]*Node, len(s.Nodes))
 	for i := range s.Nodes {
 		ids[s.Nodes[i].ID] = &s.Nodes[i]
 	}
 	return ids
 }
-func RecomputeDepth(s *TreeState) error {
+
+// RecomputeDepth sets every node's Depth from its parent chain in place. It
+// returns parent_cycle or missing_parent errors without restoring depths
+// already written.
+func RecomputeDepth(s *Snapshot) error {
 	ids := nodeIndex(*s)
 	for i := range s.Nodes {
 		n := &s.Nodes[i]
 		d, seen := 0, map[string]bool{n.ID: true}
 		for cur := n.ParentID; nonempty(cur); {
 			if seen[*cur] {
-				return &TreeError{"parent_cycle", n.ID}
+				return &Error{"parent_cycle", n.ID}
 			}
 			seen[*cur] = true
 			p := ids[*cur]
 			if p == nil {
-				return &TreeError{"missing_parent", *cur}
+				return &Error{"missing_parent", *cur}
 			}
 			d++
 			cur = p.ParentID

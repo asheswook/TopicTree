@@ -9,22 +9,27 @@ import (
 	"knowledgetree/internal/tree/bm25"
 )
 
-// Vec returns nil for an unavailable vector; a non-nil empty vector is available.
+// Vec returns the vector of a node, or nil when it has none. A non-nil empty
+// vector counts as present (an empty array is truthy upstream).
 type Vec func(id string) []float64
 
+// DescentOptions overrides Descend's defaults; nil fields use them.
 type DescentOptions struct {
 	Theta0 *float64
 	Top    *int
 }
 
+// DescentScore is one node reached by Descend.
 type DescentScore struct {
 	ID    string  `json:"id"`
 	Depth int     `json:"depth"`
 	Cos   float64 `json:"cos"`
 }
 
-// Descend explores two roots, then the best child at each level, subject to Theta.
-func Descend(s TreeState, query []float64, vec Vec, opts ...DescentOptions) []DescentScore {
+// Descend walks down from the virtual root: the best two top-level nodes, then
+// the best child at each level, while cosine >= Theta(depth). It returns the
+// top (default 3) reached nodes by cosine.
+func Descend(s Snapshot, query []float64, vec Vec, opts ...DescentOptions) []DescentScore {
 	opt := optional(opts, DescentOptions{})
 	threshold, top := valueOr(opt.Theta0, Theta0), valueOr(opt.Top, 3)
 	tops := []Node{}
@@ -37,7 +42,7 @@ func Descend(s TreeState, query []float64, vec Vec, opts ...DescentOptions) []De
 		if order := descendingScore(a.Cos, b.Cos); order != 0 {
 			return order
 		}
-		return strings.Compare(a.ID, b.ID)
+		return jsstr.CompareIDs(a.ID, b.ID)
 	}
 	out := []DescentScore{}
 	index := map[string]int{}
@@ -54,7 +59,7 @@ func Descend(s TreeState, query []float64, vec Vec, opts ...DescentOptions) []De
 		if depth == 0 {
 			beam = 2
 		}
-		for _, x := range sliceLimit(scored, beam) {
+		for _, x := range sliceEnd(scored, beam) {
 			if x.Cos < Theta(depth, threshold) {
 				break
 			}
@@ -69,9 +74,10 @@ func Descend(s TreeState, query []float64, vec Vec, opts ...DescentOptions) []De
 	}
 	walk(tops, 0)
 	slices.SortStableFunc(out, compare)
-	return sliceLimit(out, top)
+	return sliceEnd(out, top)
 }
 
+// TitleOverlap is the Jaccard similarity of the title+alias token sets.
 func TitleOverlap(a, b Node) float64 {
 	words := func(n Node) map[string]bool {
 		out := map[string]bool{}
@@ -93,6 +99,7 @@ func TitleOverlap(a, b Node) float64 {
 	return float64(inter) / float64(len(x)+len(y)-inter)
 }
 
+// PairScore scores a candidate pair of nodes.
 type PairScore struct {
 	A       string   `json:"a"`
 	B       string   `json:"b"`
@@ -107,14 +114,16 @@ func pairScore(a, b Node, va, vb []float64) PairScore {
 	return PairScore{A: a.ID, B: b.ID, Cos: cos, Overlap: overlap, Shared: shared, Score: MergeScore(cos, overlap, len(shared))}
 }
 
-func comparableNodes(s TreeState, a, b Node) bool {
-	return a.ID != b.ID && (a.Kind == "rule") == (b.Kind == "rule") && !Related(s, a.ID, b.ID)
+func comparableNodes(s Snapshot, a, b Node) bool {
+	return a.ID != b.ID && (a.Kind == NodeRule) == (b.Kind == NodeRule) && !Related(s, a.ID, b.ID)
 }
 
-func MergeCandidates(s TreeState, touchedID string, vec Vec, strict ...float64) []PairScore {
+// MergeCandidates scores the touched node against every other comparable live
+// node and returns merge candidates by score. strict overrides MergeCos.
+func MergeCandidates(s Snapshot, touchedID string, vec Vec, strict ...float64) []PairScore {
 	out := []PairScore{}
 	t, vt := ByID(s, touchedID), vec(touchedID)
-	if t == nil || t.Status == "merged" || vt == nil {
+	if t == nil || t.Status == NodeMerged || vt == nil {
 		return out
 	}
 	for _, o := range Live(s) {
@@ -131,7 +140,9 @@ func MergeCandidates(s TreeState, touchedID string, vec Vec, strict ...float64) 
 	return out
 }
 
-func SweepPairs(s TreeState, vec Vec, threshold ...float64) []PairScore {
+// SweepPairs returns every comparable live pair with cosine >= threshold
+// (default SweepCos), by score.
+func SweepPairs(s Snapshot, vec Vec, threshold ...float64) []PairScore {
 	minCos := optional(threshold, SweepCos)
 	ns, out := Live(s), []PairScore{}
 	for i, a := range ns {
@@ -150,14 +161,16 @@ func SweepPairs(s TreeState, vec Vec, threshold ...float64) []PairScore {
 	return out
 }
 
+// PairKey is the order-independent key of a node pair.
 func PairKey(a, b string) string {
-	if a > b {
+	if jsstr.CompareUTF16(a, b) > 0 {
 		a, b = b, a
 	}
 	return a + "|" + b
 }
 
-func RevisionSum(s TreeState, a, b string) int {
+// RevisionSum adds the revisions of a and b (0 for a missing node).
+func RevisionSum(s Snapshot, a, b string) int {
 	total := 0
 	if n := ByID(s, a); n != nil {
 		total += n.Revision
@@ -168,23 +181,28 @@ func RevisionSum(s TreeState, a, b string) int {
 	return total
 }
 
-// AskedRecently checks the caller's rejection memo until the pair reaches the revision gap.
-func AskedRecently(s TreeState, memo map[string]int, kind, a, b string, gap ...int) bool {
+// AskedRecently reports whether the caller's rejection memo holds the pair and
+// the two nodes have gained fewer than gap (default 3) revisions since.
+func AskedRecently(s Snapshot, memo map[string]int, kind, a, b string, gap ...int) bool {
 	prior, exists := memo[kind+":"+PairKey(a, b)]
 	return exists && RevisionSum(s, a, b)-prior < optional(gap, 3)
 }
 
-func Remember(s TreeState, memo map[string]int, kind, a, b string) {
+// Remember records a rejected pair in the caller's memo.
+func Remember(s Snapshot, memo map[string]int, kind, a, b string) {
 	memo[kind+":"+PairKey(a, b)] = RevisionSum(s, a, b)
 }
 
+// AgglomerateOptions bounds Agglomerate; nil fields are unset.
 type AgglomerateOptions struct {
 	K       *int
 	MinSim  *float64
 	MaxSize *int
 }
 
-// Agglomerate uses average linkage, keeping the first pair in cluster order on ties.
+// Agglomerate clusters vector indexes with average linkage. It stops at K
+// clusters or when the best linkage is below MinSim, and skips merges larger
+// than MaxSize. Ties keep the first pair in cluster order.
 func Agglomerate(vecs [][]float64, opts ...AgglomerateOptions) [][]int {
 	opt := optional(opts, AgglomerateOptions{})
 	sim := make([][]float64, len(vecs))
@@ -225,7 +243,7 @@ func Agglomerate(vecs [][]float64, opts ...AgglomerateOptions) [][]int {
 		if bi < 0 || (opt.MinSim != nil && best < *opt.MinSim) {
 			break
 		}
-		merged := append(clusters[bi], clusters[bj]...)
+		merged := slices.Concat(clusters[bi], clusters[bj])
 		slices.Sort(merged)
 		clusters = slices.Delete(clusters, bj, bj+1)
 		clusters = append(slices.Delete(clusters, bi, bi+1), merged)
@@ -241,6 +259,7 @@ func vectorAt(vecs [][]float64, i int) []float64 {
 	return vecs[i]
 }
 
+// MeanLinkage is the mean pairwise cosine of the indexed vectors, or 1.
 func MeanLinkage(vecs [][]float64, idx []int) float64 {
 	var total float64
 	count := 0
@@ -256,6 +275,7 @@ func MeanLinkage(vecs [][]float64, idx []int) float64 {
 	return total / float64(count)
 }
 
+// Silhouette is the mean silhouette coefficient with cosine distance.
 func Silhouette(vecs [][]float64, clusters [][]int) float64 {
 	dist := func(i, j int) float64 { return 1 - Cosine(vectorAt(vecs, i), vectorAt(vecs, j)) }
 	var total float64
@@ -299,6 +319,7 @@ func Silhouette(vecs [][]float64, clusters [][]int) float64 {
 	return total / float64(n)
 }
 
+// ClusterGap is mean intra-cluster cosine minus mean inter-cluster cosine.
 func ClusterGap(vecs [][]float64, clusters [][]int) float64 {
 	var intra, inter float64
 	var ni, nx int
@@ -330,6 +351,7 @@ func ClusterGap(vecs [][]float64, clusters [][]int) float64 {
 	return intra - inter
 }
 
+// SplitOptions overrides ProposeSplit's defaults; nil fields use them.
 type SplitOptions struct {
 	MinSize       *int
 	MinSilhouette *float64
@@ -337,6 +359,7 @@ type SplitOptions struct {
 	Ks            []int
 }
 
+// SplitProposal is a proposed partition of a node's exchanges.
 type SplitProposal struct {
 	K          int     `json:"k"`
 	Clusters   [][]int `json:"clusters"`
@@ -344,6 +367,9 @@ type SplitProposal struct {
 	Gap        float64 `json:"gap"`
 }
 
+// ProposeSplit tries k=2..3 average-linkage clusters of at least MinSize
+// members (smaller clusters are folded into the closest big one) and returns
+// the best by silhouette that passes the gap and silhouette gates, or nil.
 func ProposeSplit(vecs [][]float64, opts ...SplitOptions) *SplitProposal {
 	opt := optional(opts, SplitOptions{})
 	minSize, minSil, minGap := valueOr(opt.MinSize, 3), valueOr(opt.MinSilhouette, 0.1), valueOr(opt.MinGap, 0.08)
@@ -402,17 +428,20 @@ func ProposeSplit(vecs [][]float64, opts ...SplitOptions) *SplitProposal {
 	return nil
 }
 
+// ParentClusterOptions overrides ParentClusters' defaults; nil fields use them.
 type ParentClusterOptions struct {
 	MinSim  *float64
 	MaxSize *int
 }
 
-func ParentClusters(s TreeState, vec Vec, opts ...ParentClusterOptions) [][]string {
+// ParentClusters groups top-level non-rule nodes with vectors into clusters of
+// 2..MaxSize members whose mean linkage reaches MinSim (RAPTOR-like).
+func ParentClusters(s Snapshot, vec Vec, opts ...ParentClusterOptions) [][]string {
 	opt := optional(opts, ParentClusterOptions{})
 	minSim, maxSize := valueOr(opt.MinSim, ParentCos), valueOr(opt.MaxSize, 5)
 	tops := []string{}
 	for _, n := range Live(s) {
-		if n.ParentID == nil && n.Kind != "rule" && vec(n.ID) != nil {
+		if n.ParentID == nil && n.Kind != NodeRule && vec(n.ID) != nil {
 			tops = append(tops, n.ID)
 		}
 	}
@@ -436,6 +465,7 @@ func ParentClusters(s TreeState, vec Vec, opts ...ParentClusterOptions) [][]stri
 	return out
 }
 
+// LinkPair is a candidate link and the kinds it may take.
 type LinkPair struct {
 	From        string     `json:"from"`
 	To          string     `json:"to"`
@@ -444,7 +474,8 @@ type LinkPair struct {
 	Cos         float64    `json:"cos"`
 }
 
-func HasLink(s TreeState, a, b string) bool {
+// HasLink reports a link between a and b in either direction.
+func HasLink(s Snapshot, a, b string) bool {
 	for _, l := range s.Links {
 		if (l.From == a && l.To == b) || (l.From == b && l.To == a) {
 			return true
@@ -453,15 +484,18 @@ func HasLink(s TreeState, a, b string) bool {
 	return false
 }
 
+// CrossLinkOptions overrides CrossLinkCandidates' limits; nil fields use them.
 type CrossLinkOptions struct {
 	MaxRef     *int
 	MaxGoverns *int
 }
 
-func CrossLinkCandidates(s TreeState, nodeID string, exchangeEntities []string, created bool, vec Vec, opts ...CrossLinkOptions) []LinkPair {
+// CrossLinkCandidates proposes reference links to nodes in other branches that
+// share uncommon entities with the exchange, plus rule→target governs links.
+func CrossLinkCandidates(s Snapshot, nodeID string, exchangeEntities []string, created bool, vec Vec, opts ...CrossLinkOptions) []LinkPair {
 	out := []LinkPair{}
 	n, vn := ByID(s, nodeID), vec(nodeID)
-	if n == nil || n.Status == "merged" || vn == nil {
+	if n == nil || n.Status == NodeMerged || vn == nil {
 		return out
 	}
 	opt := optional(opts, CrossLinkOptions{})
@@ -491,7 +525,7 @@ func CrossLinkCandidates(s TreeState, nodeID string, exchangeEntities []string, 
 		})
 		v := vec(m.ID)
 		if len(shared) > 0 && v != nil {
-			refs = append(refs, LinkPair{From: n.ID, To: m.ID, KindOptions: []LinkKind{"reference"}, Shared: shared, Cos: Cosine(vn, v)})
+			refs = append(refs, LinkPair{From: n.ID, To: m.ID, KindOptions: []LinkKind{LinkReference}, Shared: shared, Cos: Cosine(vn, v)})
 		}
 	}
 	slices.SortStableFunc(refs, func(a, b LinkPair) int {
@@ -500,39 +534,41 @@ func CrossLinkCandidates(s TreeState, nodeID string, exchangeEntities []string, 
 		}
 		return descendingScore(a.Cos, b.Cos)
 	})
-	out = append(out, sliceLimit(refs, valueOr(opt.MaxRef, 3))...)
+	out = append(out, sliceEnd(refs, valueOr(opt.MaxRef, 3))...)
 	governs := []LinkPair{}
 	addGoverns := func(rule, target Node) {
 		vr, vt := vec(rule.ID), vec(target.ID)
-		if vr == nil || vt == nil || rule.ID == target.ID || HasLink(s, rule.ID, target.ID) || target.Kind == "rule" {
+		if vr == nil || vt == nil || rule.ID == target.ID || HasLink(s, rule.ID, target.ID) || target.Kind == NodeRule {
 			return
 		}
 		if cos := Cosine(vr, vt); cos >= 0.4 {
-			governs = append(governs, LinkPair{From: rule.ID, To: target.ID, KindOptions: []LinkKind{"governs"}, Shared: []string{}, Cos: cos})
+			governs = append(governs, LinkPair{From: rule.ID, To: target.ID, KindOptions: []LinkKind{LinkGoverns}, Shared: []string{}, Cos: cos})
 		}
 	}
 	limit := 2
-	if n.Kind == "rule" {
+	if n.Kind == NodeRule {
 		limit = valueOr(opt.MaxGoverns, 5)
 		for _, m := range ns {
 			addGoverns(*n, m)
 		}
 	} else if created {
 		for _, r := range ns {
-			if r.Kind == "rule" && r.Status == "active" {
+			if r.Kind == NodeRule && r.Status == NodeActive {
 				addGoverns(r, *n)
 			}
 		}
 	}
 	slices.SortStableFunc(governs, func(a, b LinkPair) int { return descendingScore(a.Cos, b.Cos) })
-	out = append(out, sliceLimit(governs, limit)...)
+	out = append(out, sliceEnd(governs, limit)...)
 	seen := map[[2]string]bool{}
-	return slices.DeleteFunc(out, func(p LinkPair) bool {
-		k := [2]string{p.From, p.To}
-		duplicate := seen[k]
-		seen[k] = true
-		return duplicate
-	})
+	unique := out[:0]
+	for _, p := range out {
+		if k := [2]string{p.From, p.To}; !seen[k] {
+			seen[k] = true
+			unique = append(unique, p)
+		}
+	}
+	return unique
 }
 
 func valueOr[T any](p *T, fallback T) T {

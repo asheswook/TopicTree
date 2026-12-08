@@ -1,0 +1,1467 @@
+{
+ "tokens": [
+  {
+   "text": "",
+   "expected": []
+  },
+  {
+   "text": "﻿ 　",
+   "expected": []
+  },
+  {
+   "text": "Alpha\tALPHA a",
+   "expected": [
+    "alpha",
+    "al",
+    "lp",
+    "ph",
+    "ha",
+    "alpha",
+    "al",
+    "lp",
+    "ph",
+    "ha",
+    "a"
+   ]
+  },
+  {
+   "text": "한글 😀한자 👩‍💻",
+   "expected": [
+    "한글",
+    "한글",
+    "😀한자",
+    "😀한",
+    "한자",
+    "👩‍💻",
+    "👩‍",
+    "‍💻"
+   ]
+  },
+  {
+   "text": "AB C",
+   "expected": [
+    "ab",
+    "a",
+    "b",
+    "c"
+   ]
+  },
+  {
+   "text": "á,漢",
+   "expected": [
+    "á,漢",
+    "á",
+    "́,",
+    ",漢"
+   ]
+  },
+  {
+   "text": "지식 트리는 대화를 정리합니다",
+   "expected": [
+    "지식",
+    "지식",
+    "트리는",
+    "트리",
+    "리는",
+    "대화를",
+    "대화",
+    "화를",
+    "정리합니다",
+    "정리",
+    "리합",
+    "합니",
+    "니다"
+   ]
+  },
+  {
+   "text": "Café 카페 café",
+   "expected": [
+    "café",
+    "ca",
+    "af",
+    "fé",
+    "카페",
+    "카페",
+    "café",
+    "ca",
+    "af",
+    "fé"
+   ]
+  },
+  {
+   "text": "ΟΔΟΣ İstanbul",
+   "expected": [
+    "οδος",
+    "οδ",
+    "δο",
+    "ος",
+    "i̇stanbul",
+    "i̇",
+    "̇s",
+    "st",
+    "ta",
+    "an",
+    "nb",
+    "bu",
+    "ul"
+   ]
+  },
+  {
+   "text": "🇰🇷한국 🎉🎉",
+   "expected": [
+    "🇰🇷한국",
+    "🇰🇷",
+    "🇷한",
+    "한국",
+    "🎉🎉",
+    "🎉🎉"
+   ]
+  },
+  {
+   "text": "x y z w᠎v",
+   "expected": [
+    "x",
+    "y",
+    "z",
+    "w᠎v",
+    "w᠎",
+    "᠎v"
+   ]
+  },
+  {
+   "text": "  leading and trailing  ",
+   "expected": [
+    "leading",
+    "le",
+    "ea",
+    "ad",
+    "di",
+    "in",
+    "ng",
+    "and",
+    "an",
+    "nd",
+    "trailing",
+    "tr",
+    "ra",
+    "ai",
+    "il",
+    "li",
+    "in",
+    "ng"
+   ]
+  },
+  {
+   "text": "tab\tnew\nline\r\nvt\u000bff\f",
+   "expected": [
+    "tab",
+    "ta",
+    "ab",
+    "new",
+    "ne",
+    "ew",
+    "line",
+    "li",
+    "in",
+    "ne",
+    "vt",
+    "vt",
+    "ff",
+    "ff"
+   ]
+  }
+ ],
+ "loneTokenJSON": "[\"a\\ud83dx\",\"a\\ud83d\",\"\\ud83dx\",\"\\ude00b\",\"\\ude00b\"]",
+ "indexes": [
+  {
+   "docs": [],
+   "n": 0,
+   "avgDL": 0,
+   "df": {},
+   "queries": [
+    {
+     "query": "",
+     "score": [],
+     "rank": [],
+     "fills": [
+      {
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    },
+    {
+     "query": "x",
+     "score": [],
+     "rank": [],
+     "fills": [
+      {
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "docs": [
+    {
+     "id": "empty-a",
+     "text": ""
+    },
+    {
+     "id": "empty-b",
+     "text": " ﻿ "
+    }
+   ],
+   "n": 2,
+   "avgDL": 0,
+   "df": {},
+   "queries": [
+    {
+     "query": "",
+     "score": [
+      {
+       "id": "empty-b",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "empty-a",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "empty-b",
+      "empty-a"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "empty-b",
+        "empty-a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    },
+    {
+     "query": "x",
+     "score": [
+      {
+       "id": "empty-b",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "empty-a",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "empty-b",
+      "empty-a"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "empty-b",
+        "empty-a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "docs": [
+    {
+     "id": "a",
+     "text": "alpha Alpha alpha 😀한자"
+    },
+    {
+     "id": "b",
+     "text": "beta alphabet 한자"
+    },
+    {
+     "id": "c",
+     "text": "Gamma beta"
+    },
+    {
+     "id": "d",
+     "text": "Gamma beta"
+    },
+    {
+     "id": "e",
+     "text": ""
+    }
+   ],
+   "n": 5,
+   "avgDL": 10,
+   "df": {
+    "alpha": 1,
+    "al": 2,
+    "lp": 2,
+    "ph": 2,
+    "ha": 2,
+    "😀한자": 1,
+    "😀한": 1,
+    "한자": 2,
+    "beta": 3,
+    "be": 3,
+    "et": 3,
+    "ta": 3,
+    "alphabet": 1,
+    "ab": 1,
+    "gamma": 2,
+    "ga": 2,
+    "am": 2,
+    "mm": 2,
+    "ma": 2
+   },
+   "queries": [
+    {
+     "query": "",
+     "score": [
+      {
+       "id": "e",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "d",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "c",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "b",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "a",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "e",
+      "d",
+      "c",
+      "b",
+      "a"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "e",
+        "d",
+        "c",
+        "b",
+        "a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    },
+    {
+     "query": "unseen",
+     "score": [
+      {
+       "id": "e",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "d",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "c",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "b",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "a",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "e",
+      "d",
+      "c",
+      "b",
+      "a"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "e",
+        "d",
+        "c",
+        "b",
+        "a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    },
+    {
+     "query": "ALPHA alpha",
+     "score": [
+      {
+       "id": "a",
+       "score": 6.557300294620781,
+       "coverage": 1
+      },
+      {
+       "id": "b",
+       "score": 3.009423784654031,
+       "coverage": 0.7163980473974162
+      },
+      {
+       "id": "e",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "d",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "c",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "a",
+      "b",
+      "e",
+      "d",
+      "c"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "a",
+        "b",
+        "e",
+        "d",
+        "c"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "a",
+        "b"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "a"
+       ]
+      }
+     ]
+    },
+    {
+     "query": "alpha beta unexpected",
+     "score": [
+      {
+       "id": "a",
+       "score": 6.557300294620781,
+       "coverage": 0.1532667141454015
+      },
+      {
+       "id": "b",
+       "score": 5.268174920975878,
+       "coverage": 0.17740010670021186
+      },
+      {
+       "id": "d",
+       "score": 2.2479474912074155,
+       "coverage": 0.06760013195542823
+      },
+      {
+       "id": "c",
+       "score": 2.2479474912074155,
+       "coverage": 0.06760013195542823
+      },
+      {
+       "id": "e",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "a",
+      "b",
+      "d",
+      "c",
+      "e"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "a",
+        "b",
+        "d",
+        "c",
+        "e"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "a",
+        "b",
+        "d",
+        "c"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    },
+    {
+     "query": "😀한자",
+     "score": [
+      {
+       "id": "a",
+       "score": 2.748536442159623,
+       "coverage": 1
+      },
+      {
+       "id": "b",
+       "score": 1.0820400124598764,
+       "coverage": 0.23998216778400447
+      },
+      {
+       "id": "e",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "d",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "c",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "a",
+      "b",
+      "e",
+      "d",
+      "c"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "a",
+        "b",
+        "e",
+        "d",
+        "c"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "a",
+        "b"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "a"
+       ]
+      }
+     ]
+    },
+    {
+     "query": "Gamma beta",
+     "score": [
+      {
+       "id": "d",
+       "score": 6.812002520066609,
+       "coverage": 1
+      },
+      {
+       "id": "c",
+       "score": 6.812002520066609,
+       "coverage": 1
+      },
+      {
+       "id": "b",
+       "score": 2.2587511363218473,
+       "coverage": 0.3299980416309996
+      },
+      {
+       "id": "e",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "a",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "d",
+      "c",
+      "b",
+      "e",
+      "a"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "d",
+        "c",
+        "b",
+        "e",
+        "a"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "d",
+        "c",
+        "b"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "d",
+        "c"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "d",
+        "c"
+       ]
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "docs": [
+    {
+     "id": "k1",
+     "text": "지식 트리 검색 결과를 정리합니다"
+    },
+    {
+     "id": "k2",
+     "text": "검색 엔진과 지식 그래프　비교"
+    },
+    {
+     "id": "k3",
+     "text": "오늘 점심 메뉴는 김치찌개"
+    },
+    {
+     "id": "k4",
+     "text": "Knowledge tree 지식 트리 mixed"
+    },
+    {
+     "id": "k5",
+     "text": "트리 트리 트리 트리"
+    }
+   ],
+   "n": 5,
+   "avgDL": 13.4,
+   "df": {
+    "지식": 3,
+    "트리": 3,
+    "검색": 2,
+    "결과를": 1,
+    "결과": 1,
+    "과를": 1,
+    "정리합니다": 1,
+    "정리": 1,
+    "리합": 1,
+    "합니": 1,
+    "니다": 1,
+    "엔진과": 1,
+    "엔진": 1,
+    "진과": 1,
+    "그래프": 1,
+    "그래": 1,
+    "래프": 1,
+    "비교": 1,
+    "오늘": 1,
+    "점심": 1,
+    "메뉴는": 1,
+    "메뉴": 1,
+    "뉴는": 1,
+    "김치찌개": 1,
+    "김치": 1,
+    "치찌": 1,
+    "찌개": 1,
+    "knowledge": 1,
+    "kn": 1,
+    "no": 1,
+    "ow": 1,
+    "wl": 1,
+    "le": 1,
+    "ed": 1,
+    "dg": 1,
+    "ge": 1,
+    "tree": 1,
+    "tr": 1,
+    "re": 1,
+    "ee": 1,
+    "mixed": 1,
+    "mi": 1,
+    "ix": 1,
+    "xe": 1
+   },
+   "queries": [
+    {
+     "query": "지식 트리",
+     "score": [
+      {
+       "id": "k1",
+       "score": 1.4638062498018996,
+       "coverage": 1
+      },
+      {
+       "id": "k4",
+       "score": 1.255599908463028,
+       "coverage": 1
+      },
+      {
+       "id": "k5",
+       "score": 1.0734414350008188,
+       "coverage": 0.5
+      },
+      {
+       "id": "k2",
+       "score": 0.763556792003826,
+       "coverage": 0.5
+      },
+      {
+       "id": "k3",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "k1",
+      "k4",
+      "k5",
+      "k2",
+      "k3"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "k1",
+        "k4",
+        "k5",
+        "k2",
+        "k3"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "k1",
+        "k4",
+        "k5",
+        "k2"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "k1",
+        "k4"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "k1"
+       ]
+      }
+     ]
+    },
+    {
+     "query": "검색",
+     "score": [
+      {
+       "id": "k2",
+       "score": 1.2402123199035546,
+       "coverage": 1
+      },
+      {
+       "id": "k1",
+       "score": 1.1887986355224769,
+       "coverage": 1
+      },
+      {
+       "id": "k5",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k4",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k3",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "k2",
+      "k1",
+      "k5",
+      "k4",
+      "k3"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "k2",
+        "k1",
+        "k5",
+        "k4",
+        "k3"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "k2",
+        "k1"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "k2",
+        "k1"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "k2"
+       ]
+      }
+     ]
+    },
+    {
+     "query": "김치",
+     "score": [
+      {
+       "id": "k3",
+       "score": 1.4958988933314195,
+       "coverage": 1
+      },
+      {
+       "id": "k5",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k4",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k2",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k1",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "k3",
+      "k5",
+      "k4",
+      "k2",
+      "k1"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "k3",
+        "k5",
+        "k4",
+        "k2",
+        "k1"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "k3"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "k3"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "k3"
+       ]
+      }
+     ]
+    },
+    {
+     "query": "tree 트리",
+     "score": [
+      {
+       "id": "k4",
+       "score": 5.019842701766643,
+       "coverage": 1
+      },
+      {
+       "id": "k5",
+       "score": 1.0734414350008188,
+       "coverage": 0.08858992290265362
+      },
+      {
+       "id": "k1",
+       "score": 0.7319031249009498,
+       "coverage": 0.08858992290265362
+      },
+      {
+       "id": "k3",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k2",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "k4",
+      "k5",
+      "k1",
+      "k3",
+      "k2"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "k4",
+        "k5",
+        "k1",
+        "k3",
+        "k2"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "k4",
+        "k5",
+        "k1"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "k4"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "k4"
+       ]
+      }
+     ]
+    },
+    {
+     "query": "없는 단어",
+     "score": [
+      {
+       "id": "k5",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k4",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k3",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k2",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k1",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "k5",
+      "k4",
+      "k3",
+      "k2",
+      "k1"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "k5",
+        "k4",
+        "k3",
+        "k2",
+        "k1"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": []
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": []
+      }
+     ]
+    },
+    {
+     "query": "트리",
+     "score": [
+      {
+       "id": "k5",
+       "score": 1.0734414350008188,
+       "coverage": 1
+      },
+      {
+       "id": "k1",
+       "score": 0.7319031249009498,
+       "coverage": 1
+      },
+      {
+       "id": "k4",
+       "score": 0.627799954231514,
+       "coverage": 1
+      },
+      {
+       "id": "k3",
+       "score": 0,
+       "coverage": 0
+      },
+      {
+       "id": "k2",
+       "score": 0,
+       "coverage": 0
+      }
+     ],
+     "rank": [
+      "k5",
+      "k1",
+      "k4",
+      "k3",
+      "k2"
+     ],
+     "fills": [
+      {
+       "ids": [
+        "k5",
+        "k1",
+        "k4",
+        "k3",
+        "k2"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0,
+        "ratio": 0
+       },
+       "ids": [
+        "k5",
+        "k1",
+        "k4"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 0.5,
+        "ratio": 0.8,
+        "recent": 2
+       },
+       "ids": [
+        "k5"
+       ]
+      },
+      {
+       "floor": {
+        "coverage": 1,
+        "ratio": 1
+       },
+       "ids": [
+        "k5"
+       ]
+      }
+     ]
+    }
+   ]
+  }
+ ],
+ "fill": {
+  "scored": [
+   {
+    "id": "top",
+    "score": 4,
+    "coverage": 0.25
+   },
+   {
+    "id": "exact",
+    "score": 2,
+    "coverage": 0.5
+   },
+   {
+    "id": "zero",
+    "score": 0,
+    "coverage": 1
+   },
+   {
+    "id": "strong",
+    "score": 3,
+    "coverage": 0.75
+   }
+  ],
+  "variants": [
+   {
+    "ids": [
+     "top",
+     "exact",
+     "zero",
+     "strong"
+    ]
+   },
+   {
+    "floor": {
+     "coverage": 0,
+     "ratio": 0
+    },
+    "ids": [
+     "top",
+     "exact",
+     "strong"
+    ]
+   },
+   {
+    "floor": {
+     "coverage": 0.5,
+     "ratio": 0.8,
+     "recent": 2
+    },
+    "ids": []
+   },
+   {
+    "floor": {
+     "coverage": 1,
+     "ratio": 1
+    },
+    "ids": []
+   },
+   {
+    "floor": {
+     "coverage": 0.5,
+     "ratio": 0.5
+    },
+    "ids": [
+     "exact",
+     "strong"
+    ]
+   }
+  ]
+ },
+ "empty": []
+}
