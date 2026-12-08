@@ -1,0 +1,1758 @@
+{
+  "tokens": [
+    {
+      "text": "",
+      "expected": []
+    },
+    {
+      "text": "﻿ 　",
+      "expected": []
+    },
+    {
+      "text": "Alpha\tALPHA a",
+      "expected": [
+        "alpha",
+        "al",
+        "lp",
+        "ph",
+        "ha",
+        "alpha",
+        "al",
+        "lp",
+        "ph",
+        "ha",
+        "a"
+      ]
+    },
+    {
+      "text": "한글 😀한자 👩‍💻",
+      "expected": [
+        "한글",
+        "한글",
+        "😀한자",
+        "😀한",
+        "한자",
+        "👩‍💻",
+        "👩‍",
+        "‍💻"
+      ]
+    },
+    {
+      "text": "AB C",
+      "expected": [
+        "ab",
+        "a",
+        "b",
+        "c"
+      ]
+    },
+    {
+      "text": "á,漢",
+      "expected": [
+        "á,漢",
+        "á",
+        "́,",
+        ",漢"
+      ]
+    }
+  ],
+  "loneTokenJSON": "[\"a\\ud83dx\",\"a\\ud83d\",\"\\ud83dx\",\"\\ude00b\",\"\\ude00b\"]",
+  "indexes": [
+    {
+      "docs": [],
+      "n": 0,
+      "avgDL": 0,
+      "df": {},
+      "queries": [
+        {
+          "query": "",
+          "score": [],
+          "rank": [],
+          "fills": [
+            {
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        },
+        {
+          "query": "x",
+          "score": [],
+          "rank": [],
+          "fills": [
+            {
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "docs": [
+        {
+          "id": "empty-a",
+          "text": ""
+        },
+        {
+          "id": "empty-b",
+          "text": " ﻿ "
+        }
+      ],
+      "n": 2,
+      "avgDL": 0,
+      "df": {},
+      "queries": [
+        {
+          "query": "",
+          "score": [
+            {
+              "id": "empty-b",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "empty-a",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "empty-b",
+            "empty-a"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "empty-b",
+                "empty-a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        },
+        {
+          "query": "x",
+          "score": [
+            {
+              "id": "empty-b",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "empty-a",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "empty-b",
+            "empty-a"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "empty-b",
+                "empty-a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "docs": [
+        {
+          "id": "a",
+          "text": "alpha Alpha alpha 😀한자"
+        },
+        {
+          "id": "b",
+          "text": "beta alphabet 한자"
+        },
+        {
+          "id": "c",
+          "text": "Gamma beta"
+        },
+        {
+          "id": "d",
+          "text": "Gamma beta"
+        },
+        {
+          "id": "e",
+          "text": ""
+        }
+      ],
+      "n": 5,
+      "avgDL": 10,
+      "df": {
+        "alpha": 1,
+        "al": 2,
+        "lp": 2,
+        "ph": 2,
+        "ha": 2,
+        "😀한자": 1,
+        "😀한": 1,
+        "한자": 2,
+        "beta": 3,
+        "be": 3,
+        "et": 3,
+        "ta": 3,
+        "alphabet": 1,
+        "ab": 1,
+        "gamma": 2,
+        "ga": 2,
+        "am": 2,
+        "mm": 2,
+        "ma": 2
+      },
+      "queries": [
+        {
+          "query": "",
+          "score": [
+            {
+              "id": "e",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "d",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "c",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "b",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "a",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "e",
+            "d",
+            "c",
+            "b",
+            "a"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "e",
+                "d",
+                "c",
+                "b",
+                "a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        },
+        {
+          "query": "unseen",
+          "score": [
+            {
+              "id": "e",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "d",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "c",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "b",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "a",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "e",
+            "d",
+            "c",
+            "b",
+            "a"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "e",
+                "d",
+                "c",
+                "b",
+                "a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        },
+        {
+          "query": "ALPHA alpha",
+          "score": [
+            {
+              "id": "a",
+              "score": 6.557300294620781,
+              "coverage": 1
+            },
+            {
+              "id": "b",
+              "score": 3.009423784654031,
+              "coverage": 0.7163980473974162
+            },
+            {
+              "id": "e",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "d",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "c",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "a",
+            "b",
+            "e",
+            "d",
+            "c"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "a",
+                "b",
+                "e",
+                "d",
+                "c"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": [
+                "a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": [
+                "a"
+              ]
+            }
+          ]
+        },
+        {
+          "query": "alpha beta unexpected",
+          "score": [
+            {
+              "id": "a",
+              "score": 6.557300294620781,
+              "coverage": 0.1532667141454015
+            },
+            {
+              "id": "b",
+              "score": 5.268174920975878,
+              "coverage": 0.17740010670021186
+            },
+            {
+              "id": "d",
+              "score": 2.2479474912074155,
+              "coverage": 0.06760013195542823
+            },
+            {
+              "id": "c",
+              "score": 2.2479474912074155,
+              "coverage": 0.06760013195542823
+            },
+            {
+              "id": "e",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "a",
+            "b",
+            "d",
+            "c",
+            "e"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "a",
+                "b",
+                "d",
+                "c",
+                "e"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": [
+                "a",
+                "b",
+                "d",
+                "c"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": []
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": []
+            }
+          ]
+        },
+        {
+          "query": "😀한자",
+          "score": [
+            {
+              "id": "a",
+              "score": 2.748536442159623,
+              "coverage": 1
+            },
+            {
+              "id": "b",
+              "score": 1.0820400124598764,
+              "coverage": 0.23998216778400447
+            },
+            {
+              "id": "e",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "d",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "c",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "a",
+            "b",
+            "e",
+            "d",
+            "c"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "a",
+                "b",
+                "e",
+                "d",
+                "c"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": [
+                "a",
+                "b"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": [
+                "a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": [
+                "a"
+              ]
+            }
+          ]
+        },
+        {
+          "query": "Gamma beta",
+          "score": [
+            {
+              "id": "d",
+              "score": 6.812002520066609,
+              "coverage": 1
+            },
+            {
+              "id": "c",
+              "score": 6.812002520066609,
+              "coverage": 1
+            },
+            {
+              "id": "b",
+              "score": 2.2587511363218473,
+              "coverage": 0.3299980416309996
+            },
+            {
+              "id": "e",
+              "score": 0,
+              "coverage": 0
+            },
+            {
+              "id": "a",
+              "score": 0,
+              "coverage": 0
+            }
+          ],
+          "rank": [
+            "d",
+            "c",
+            "b",
+            "e",
+            "a"
+          ],
+          "fills": [
+            {
+              "ids": [
+                "d",
+                "c",
+                "b",
+                "e",
+                "a"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0,
+                "ratio": 0
+              },
+              "ids": [
+                "d",
+                "c",
+                "b"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 0.5,
+                "ratio": 0.8,
+                "recent": 2
+              },
+              "ids": [
+                "d",
+                "c"
+              ]
+            },
+            {
+              "floor": {
+                "coverage": 1,
+                "ratio": 1
+              },
+              "ids": [
+                "d",
+                "c"
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "fill": {
+    "scored": [
+      {
+        "id": "top",
+        "score": 4,
+        "coverage": 0.25
+      },
+      {
+        "id": "exact",
+        "score": 2,
+        "coverage": 0.5
+      },
+      {
+        "id": "zero",
+        "score": 0,
+        "coverage": 1
+      },
+      {
+        "id": "strong",
+        "score": 3,
+        "coverage": 0.75
+      }
+    ],
+    "variants": [
+      {
+        "ids": [
+          "top",
+          "exact",
+          "zero",
+          "strong"
+        ]
+      },
+      {
+        "floor": {
+          "coverage": 0,
+          "ratio": 0
+        },
+        "ids": [
+          "top",
+          "exact",
+          "strong"
+        ]
+      },
+      {
+        "floor": {
+          "coverage": 0.5,
+          "ratio": 0.8,
+          "recent": 2
+        },
+        "ids": []
+      },
+      {
+        "floor": {
+          "coverage": 1,
+          "ratio": 1
+        },
+        "ids": []
+      },
+      {
+        "floor": {
+          "coverage": 0.5,
+          "ratio": 0.5
+        },
+        "ids": [
+          "exact",
+          "strong"
+        ]
+      }
+    ]
+  },
+  "substantive": [
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "progress",
+        "content": "content",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "user",
+        "content": "﻿\n　",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "user",
+        "content": "좋아요!",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": true
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "확인해\n보겠습니다.",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "보겠습니다.",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": true
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "좋아요!",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "👍 more",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": true
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "👍 yes",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "I will \nreview it",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": true
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "LET ME﻿investigate.",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "I'lllook",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": true
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 확인할게요",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": true
+    },
+    {
+      "source": {
+        "message_id": "",
+        "exchange_id": "",
+        "sequence": 0,
+        "kind": "answer",
+        "content": "😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 확인할게요",
+        "created_at": "2026-01-01T12:00:00.000Z",
+        "sha256": ""
+      },
+      "expected": false
+    }
+  ],
+  "cache": [
+    {
+      "corpus": {
+        "workspace_id": "w",
+        "conversation_id": "c",
+        "version": "v1",
+        "child": {
+          "id": "child",
+          "sequence": 5
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "b1",
+            "exchange_id": "b",
+            "sequence": 2,
+            "kind": "user",
+            "content": "common",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "a1",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "answer",
+            "content": "common",
+            "created_at": "2026-01-01T13:00:00.000999+01:00",
+            "sha256": ""
+          },
+          {
+            "message_id": "s1",
+            "exchange_id": "sibling",
+            "sequence": 1,
+            "kind": "answer",
+            "content": "common",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "a2",
+            "exchange_id": "a",
+            "sequence": 3,
+            "kind": "answer",
+            "content": "specific",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "too-new",
+            "exchange_id": "a",
+            "sequence": 2,
+            "kind": "user",
+            "content": "not-included",
+            "created_at": "2026-01-01T12:00:00.001Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "invalid-date",
+            "exchange_id": "a",
+            "sequence": 2,
+            "kind": "user",
+            "content": "not-included",
+            "created_at": "invalid",
+            "sha256": ""
+          },
+          {
+            "message_id": "future",
+            "exchange_id": "a",
+            "sequence": 5,
+            "kind": "user",
+            "content": "not-included",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "not-substantive",
+            "exchange_id": "a",
+            "sequence": 3,
+            "kind": "answer",
+            "content": "네!",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "b1",
+          "exchange_id": "b",
+          "sequence": 2,
+          "kind": "user",
+          "content": "common",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        {
+          "message_id": "a1",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "answer",
+          "content": "common",
+          "created_at": "2026-01-01T13:00:00.000999+01:00",
+          "sha256": ""
+        },
+        {
+          "message_id": "s1",
+          "exchange_id": "sibling",
+          "sequence": 1,
+          "kind": "answer",
+          "content": "common",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        {
+          "message_id": "a2",
+          "exchange_id": "a",
+          "sequence": 3,
+          "kind": "answer",
+          "content": "specific",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": false,
+      "scored": [
+        {
+          "id": "a",
+          "score": 7.997016579801917,
+          "coverage": 0.3172977634498899
+        },
+        {
+          "id": "sibling",
+          "score": 2.209581963172797,
+          "coverage": 0.05768286246996137
+        },
+        {
+          "id": "b",
+          "score": 2.209581963172797,
+          "coverage": 0.05768286246996137
+        },
+        {
+          "id": "empty",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    },
+    {
+      "corpus": {
+        "workspace_id": "w",
+        "conversation_id": "c",
+        "version": "v1",
+        "child": {
+          "id": "child",
+          "sequence": 5
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "a3",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "user",
+            "content": "replacement",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "a3",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "user",
+          "content": "replacement",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": true,
+      "scored": [
+        {
+          "id": "a",
+          "score": 7.997016579801917,
+          "coverage": 0.3172977634498899
+        },
+        {
+          "id": "sibling",
+          "score": 2.209581963172797,
+          "coverage": 0.05768286246996137
+        },
+        {
+          "id": "b",
+          "score": 2.209581963172797,
+          "coverage": 0.05768286246996137
+        },
+        {
+          "id": "empty",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    },
+    {
+      "corpus": {
+        "workspace_id": "w",
+        "conversation_id": "c",
+        "version": "v2",
+        "child": {
+          "id": "child",
+          "sequence": 5
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "a3",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "user",
+            "content": "replacement",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "a3",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "user",
+          "content": "replacement",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": false,
+      "scored": [
+        {
+          "id": "a",
+          "score": 5.946151400956665,
+          "coverage": 0.2911990381166797
+        },
+        {
+          "id": "empty",
+          "score": 0,
+          "coverage": 0
+        },
+        {
+          "id": "sibling",
+          "score": 0,
+          "coverage": 0
+        },
+        {
+          "id": "b",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    },
+    {
+      "corpus": {
+        "workspace_id": "w2",
+        "conversation_id": "c",
+        "version": "v1",
+        "child": {
+          "id": "child",
+          "sequence": 5
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "a3",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "user",
+            "content": "replacement",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "a3",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "user",
+          "content": "replacement",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": false,
+      "scored": [
+        {
+          "id": "a",
+          "score": 5.946151400956665,
+          "coverage": 0.2911990381166797
+        },
+        {
+          "id": "empty",
+          "score": 0,
+          "coverage": 0
+        },
+        {
+          "id": "sibling",
+          "score": 0,
+          "coverage": 0
+        },
+        {
+          "id": "b",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    },
+    {
+      "corpus": {
+        "workspace_id": "w",
+        "conversation_id": "c2",
+        "version": "v1",
+        "child": {
+          "id": "child",
+          "sequence": 5
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "a3",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "user",
+            "content": "replacement",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "a3",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "user",
+          "content": "replacement",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": false,
+      "scored": [
+        {
+          "id": "a",
+          "score": 5.946151400956665,
+          "coverage": 0.2911990381166797
+        },
+        {
+          "id": "empty",
+          "score": 0,
+          "coverage": 0
+        },
+        {
+          "id": "sibling",
+          "score": 0,
+          "coverage": 0
+        },
+        {
+          "id": "b",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    },
+    {
+      "corpus": {
+        "workspace_id": "w",
+        "conversation_id": "c",
+        "version": "v1",
+        "child": {
+          "id": "child",
+          "sequence": 2
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "a3",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "user",
+            "content": "replacement",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "a3",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "user",
+          "content": "replacement",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": false,
+      "scored": [
+        {
+          "id": "b",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    },
+    {
+      "corpus": {
+        "workspace_id": "w",
+        "conversation_id": "c",
+        "version": "v1",
+        "child": {
+          "id": "child",
+          "sequence": 5
+        },
+        "current": {
+          "message_id": "current",
+          "exchange_id": "child",
+          "sequence": 5,
+          "kind": "user",
+          "content": "current",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        "exchanges": [
+          {
+            "id": "a",
+            "sequence": 2
+          },
+          {
+            "id": "empty",
+            "sequence": 4
+          },
+          {
+            "id": "b",
+            "sequence": 1
+          },
+          {
+            "id": "sibling",
+            "sequence": 2
+          },
+          {
+            "id": "child",
+            "sequence": 5
+          }
+        ],
+        "sources": [
+          {
+            "message_id": "b1",
+            "exchange_id": "b",
+            "sequence": 2,
+            "kind": "user",
+            "content": "common",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "a1",
+            "exchange_id": "a",
+            "sequence": 1,
+            "kind": "answer",
+            "content": "common",
+            "created_at": "2026-01-01T13:00:00.000999+01:00",
+            "sha256": ""
+          },
+          {
+            "message_id": "s1",
+            "exchange_id": "sibling",
+            "sequence": 1,
+            "kind": "answer",
+            "content": "common",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "a2",
+            "exchange_id": "a",
+            "sequence": 3,
+            "kind": "answer",
+            "content": "specific",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "too-new",
+            "exchange_id": "a",
+            "sequence": 2,
+            "kind": "user",
+            "content": "not-included",
+            "created_at": "2026-01-01T12:00:00.001Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "invalid-date",
+            "exchange_id": "a",
+            "sequence": 2,
+            "kind": "user",
+            "content": "not-included",
+            "created_at": "invalid",
+            "sha256": ""
+          },
+          {
+            "message_id": "future",
+            "exchange_id": "a",
+            "sequence": 5,
+            "kind": "user",
+            "content": "not-included",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          },
+          {
+            "message_id": "not-substantive",
+            "exchange_id": "a",
+            "sequence": 3,
+            "kind": "answer",
+            "content": "네!",
+            "created_at": "2026-01-01T12:00:00.000Z",
+            "sha256": ""
+          }
+        ]
+      },
+      "query": "common specific replacement",
+      "prior": [
+        {
+          "message_id": "b1",
+          "exchange_id": "b",
+          "sequence": 2,
+          "kind": "user",
+          "content": "common",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        {
+          "message_id": "a1",
+          "exchange_id": "a",
+          "sequence": 1,
+          "kind": "answer",
+          "content": "common",
+          "created_at": "2026-01-01T13:00:00.000999+01:00",
+          "sha256": ""
+        },
+        {
+          "message_id": "s1",
+          "exchange_id": "sibling",
+          "sequence": 1,
+          "kind": "answer",
+          "content": "common",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        },
+        {
+          "message_id": "a2",
+          "exchange_id": "a",
+          "sequence": 3,
+          "kind": "answer",
+          "content": "specific",
+          "created_at": "2026-01-01T12:00:00.000Z",
+          "sha256": ""
+        }
+      ],
+      "hit": false,
+      "scored": [
+        {
+          "id": "a",
+          "score": 7.997016579801917,
+          "coverage": 0.3172977634498899
+        },
+        {
+          "id": "sibling",
+          "score": 2.209581963172797,
+          "coverage": 0.05768286246996137
+        },
+        {
+          "id": "b",
+          "score": 2.209581963172797,
+          "coverage": 0.05768286246996137
+        },
+        {
+          "id": "empty",
+          "score": 0,
+          "coverage": 0
+        }
+      ]
+    }
+  ]
+}

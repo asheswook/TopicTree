@@ -1,0 +1,231 @@
+// Package jsstr implements the JavaScript string and number operations used by the tree.
+package jsstr
+
+import (
+	"iter"
+	"strings"
+	"unicode/utf16"
+	"unicode/utf8"
+)
+
+// Len is the length in UTF-16 code units, as in String.length.
+func Len(s string) int {
+	n := 0
+	for len(s) > 0 {
+		r, size := decodePoint(s)
+		s = s[size:]
+		n++
+		if r > 0xffff {
+			n++
+		}
+	}
+	return n
+}
+
+// PointCount is the number of elements produced by the JavaScript string iterator.
+func PointCount(s string) int {
+	n := 0
+	for len(s) > 0 {
+		_, size := decodePoint(s)
+		s = s[size:]
+		n++
+	}
+	return n
+}
+
+// Points iterates over the substrings produced by the JavaScript string iterator.
+func Points(s string) iter.Seq[string] {
+	return func(yield func(string) bool) {
+		for rest := s; len(rest) > 0; {
+			r, n := decodePoint(rest)
+			p := rest[:n]
+			if n == 6 {
+				p = string(r)
+			}
+			if !yield(p) {
+				return
+			}
+			rest = rest[n:]
+		}
+	}
+}
+
+// Slice follows String.prototype.slice, including negative indexes and an optional end.
+// A surrogate cut in half is stored as WTF-8 so Marshal can emit the exact JS escape.
+func Slice(s string, start int, end ...int) string {
+	n := Len(s)
+	bound := func(i int) int {
+		if i < 0 {
+			i += n
+		}
+		return min(max(i, 0), n)
+	}
+	start = bound(start)
+	stop := n
+	if len(end) > 0 {
+		stop = bound(end[0])
+	}
+	if stop <= start {
+		return ""
+	}
+	// Find byte offsets at each UTF-16 boundary. A boundary inside an astral
+	// point contributes only its second (start) or first (end) surrogate.
+	var first, last int
+	var prefix, suffix string
+	for pos, i := 0, 0; ; {
+		if i == start {
+			first = pos
+		}
+		if i == stop {
+			last = pos
+			break
+		}
+		r, size := decodePoint(s[pos:])
+		if r > 0xffff {
+			if i+1 == start {
+				_, low := utf16.EncodeRune(r)
+				first, prefix = pos+size, surrogateBytes(low)
+			}
+			if i+1 == stop {
+				high, _ := utf16.EncodeRune(r)
+				last, suffix = pos, surrogateBytes(high)
+				break
+			}
+			i++
+		}
+		pos, i = pos+size, i+1
+	}
+	return prefix + s[first:last] + suffix
+}
+
+// IsSpace reports the ECMAScript set matched by \s (not Unicode White_Space).
+func IsSpace(r rune) bool {
+	switch r {
+	case '\t', '\n', '\v', '\f', '\r', ' ', 0x00a0, 0x1680, 0x2028, 0x2029, 0x202f, 0x205f, 0x3000, 0xfeff:
+		return true
+	}
+	return 0x2000 <= r && r <= 0x200a
+}
+
+// SplitSpace implements s.split(/\s+/u), retaining empty boundary elements.
+func SplitSpace(s string) []string {
+	out := []string{}
+	start := 0
+	inSpace := false
+	for i, r := range s {
+		if IsSpace(r) {
+			if !inSpace {
+				out = append(out, s[start:i])
+			}
+			inSpace = true
+		} else if inSpace {
+			start = i
+			inSpace = false
+		}
+	}
+	if inSpace {
+		start = len(s)
+	}
+	return append(out, s[start:])
+}
+
+// Fields implements s.split(/\s+/u).filter(Boolean).
+func Fields(s string) []string {
+	return strings.FieldsFunc(s, IsSpace)
+}
+
+// TrimSpace follows String.prototype.trim.
+func TrimSpace(s string) string {
+	return strings.TrimFunc(s, IsSpace)
+}
+
+// Lower uses Go's simple Unicode mapping and preserves lone surrogates in WTF-8.
+func Lower(s string) string {
+	if utf8.ValidString(s) {
+		return strings.ToLower(s)
+	}
+	var b strings.Builder
+	for len(s) > 0 {
+		r, n := decodePoint(s)
+		if r >= 0xd800 && r <= 0xdfff {
+			b.WriteString(s[:n])
+		} else {
+			b.WriteString(strings.ToLower(string(r)))
+		}
+		s = s[n:]
+	}
+	return b.String()
+}
+
+// Remove drops matching code points without converting lone surrogates to U+FFFD.
+func Remove(s string, match func(rune) bool) string {
+	var b strings.Builder
+	for len(s) > 0 {
+		r, n := decodePoint(s)
+		if !match(r) {
+			b.WriteString(s[:n])
+		}
+		s = s[n:]
+	}
+	return b.String()
+}
+
+// ToUTF8 applies TextEncoder's replacement of lone UTF-16 surrogates.
+func ToUTF8(s string) string {
+	if utf8.ValidString(s) {
+		return s
+	}
+	var b strings.Builder
+	for len(s) > 0 {
+		r, n := decodePoint(s)
+		b.WriteRune(r)
+		s = s[n:]
+	}
+	return b.String()
+}
+
+// Includes searches UTF-16 code units, so a quote can match half a pair.
+func Includes(s, sub string) bool {
+	if utf8.ValidString(s) && utf8.ValidString(sub) {
+		return strings.Contains(s, sub)
+	}
+	units := func(s string) string {
+		var b strings.Builder
+		for len(s) > 0 {
+			r, n := decodeUnit(s)
+			s = s[n:]
+			if r > 0xffff {
+				hi, lo := utf16.EncodeRune(r)
+				b.WriteString(surrogateBytes(hi))
+				b.WriteString(surrogateBytes(lo))
+			} else if r >= 0xd800 && r <= 0xdfff {
+				b.WriteString(surrogateBytes(r))
+			} else {
+				b.WriteRune(r)
+			}
+		}
+		return b.String()
+	}
+	return strings.Contains(units(s), units(sub))
+}
+
+func surrogateBytes(r rune) string {
+	return string([]byte{0xe0 | byte(r>>12), 0x80 | byte(r>>6)&0x3f, 0x80 | byte(r)&0x3f})
+}
+
+func decodeUnit(s string) (rune, int) {
+	if len(s) >= 3 && s[0] == 0xed && s[1] >= 0xa0 && s[1] <= 0xbf && s[2]&0xc0 == 0x80 {
+		return 0xd000 | rune(s[1]&0x3f)<<6 | rune(s[2]&0x3f), 3
+	}
+	return utf8.DecodeRuneInString(s)
+}
+
+func decodePoint(s string) (rune, int) {
+	r, n := decodeUnit(s)
+	if r >= 0xd800 && r <= 0xdbff {
+		if low, m := decodeUnit(s[n:]); low >= 0xdc00 && low <= 0xdfff {
+			return utf16.DecodeRune(r, low), n + m
+		}
+	}
+	return r, n
+}

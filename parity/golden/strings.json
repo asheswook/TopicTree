@@ -1,0 +1,4527 @@
+{
+  "lengths": [
+    {
+      "text": "",
+      "units": 0,
+      "points": 0
+    },
+    {
+      "text": "abc",
+      "units": 3,
+      "points": 3
+    },
+    {
+      "text": "A😀한字",
+      "units": 5,
+      "points": 4
+    },
+    {
+      "text": "á",
+      "units": 2,
+      "points": 2
+    },
+    {
+      "text": "🇰🇷",
+      "units": 4,
+      "points": 2
+    },
+    {
+      "text": "👩‍💻x",
+      "units": 6,
+      "points": 4
+    }
+  ],
+  "slices": [
+    {
+      "text": "",
+      "start": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "stringified": "\"c\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": 3,
+      "stringified": "\"c\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": 4,
+      "stringified": "\"c\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"ab\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": 2,
+      "stringified": "\"ab\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": 3,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": 4,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "stringified": "\"bc\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": -1,
+      "stringified": "\"b\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": 2,
+      "stringified": "\"b\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": 3,
+      "stringified": "\"bc\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": 4,
+      "stringified": "\"bc\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "stringified": "\"c\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": 3,
+      "stringified": "\"c\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": 4,
+      "stringified": "\"c\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 3,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": 4,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": -1,
+      "stringified": "\"ab\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": 2,
+      "stringified": "\"ab\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": 3,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": 4,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -5,
+      "end": -2,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": -1,
+      "stringified": "\"ab\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": 2,
+      "stringified": "\"ab\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": 3,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": 4,
+      "stringified": "\"abc\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -3,
+      "end": -2,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "stringified": "\"bc\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"b\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": 2,
+      "stringified": "\"b\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": 3,
+      "stringified": "\"bc\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": 4,
+      "stringified": "\"bc\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": -3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "abc",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "stringified": "\"字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 5,
+      "stringified": "\"字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": 6,
+      "stringified": "\"字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"A😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"A\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 2,
+      "stringified": "\"A\\ud83d\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 3,
+      "stringified": "\"A😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 4,
+      "stringified": "\"A😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 5,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": 6,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"A😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "stringified": "\"😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": -1,
+      "stringified": "\"😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 2,
+      "stringified": "\"\\ud83d\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 3,
+      "stringified": "\"😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 4,
+      "stringified": "\"😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 5,
+      "stringified": "\"😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": 6,
+      "stringified": "\"😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "stringified": "\"\\ude00한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": -1,
+      "stringified": "\"\\ude00한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 3,
+      "stringified": "\"\\ude00\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 4,
+      "stringified": "\"\\ude00한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 5,
+      "stringified": "\"\\ude00한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": 6,
+      "stringified": "\"\\ude00한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 2,
+      "end": -2,
+      "stringified": "\"\\ude00\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "stringified": "\"한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": -1,
+      "stringified": "\"한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 4,
+      "stringified": "\"한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 5,
+      "stringified": "\"한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": 6,
+      "stringified": "\"한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 3,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "stringified": "\"字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 5,
+      "stringified": "\"字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": 6,
+      "stringified": "\"字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 4,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": 6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 5,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": 6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": 6,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": -1,
+      "stringified": "\"A😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 1,
+      "stringified": "\"A\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 2,
+      "stringified": "\"A\\ud83d\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 3,
+      "stringified": "\"A😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 4,
+      "stringified": "\"A😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 5,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": 6,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -7,
+      "end": -2,
+      "stringified": "\"A😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": -1,
+      "stringified": "\"A😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 1,
+      "stringified": "\"A\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 2,
+      "stringified": "\"A\\ud83d\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 3,
+      "stringified": "\"A😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 4,
+      "stringified": "\"A😀한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 5,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": 6,
+      "stringified": "\"A😀한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -5,
+      "end": -2,
+      "stringified": "\"A😀\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "stringified": "\"한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 4,
+      "stringified": "\"한\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 5,
+      "stringified": "\"한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": 6,
+      "stringified": "\"한字\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": -7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": -5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "A😀한字",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "stringified": "\"́\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": 2,
+      "stringified": "\"́\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": 3,
+      "stringified": "\"́\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": 2,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": 3,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "stringified": "\"́\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": 2,
+      "stringified": "\"́\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": 3,
+      "stringified": "\"́\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": 3,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": -1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": 2,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": 3,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -4,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 2,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 3,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"a\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 2,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": 3,
+      "stringified": "\"á\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "á",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "stringified": "\"\\uddf7\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": 4,
+      "stringified": "\"\\uddf7\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": 5,
+      "stringified": "\"\\uddf7\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"🇰\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": 2,
+      "stringified": "\"🇰\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": 3,
+      "stringified": "\"🇰\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": 4,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": 5,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"🇰\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "stringified": "\"\\uddf0🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": -1,
+      "stringified": "\"\\uddf0\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": 2,
+      "stringified": "\"\\uddf0\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": 3,
+      "stringified": "\"\\uddf0\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": 4,
+      "stringified": "\"\\uddf0🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": 5,
+      "stringified": "\"\\uddf0🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\\uddf0\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "stringified": "\"🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": -1,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": 3,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": 4,
+      "stringified": "\"🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": 5,
+      "stringified": "\"🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "stringified": "\"\\uddf7\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": 4,
+      "stringified": "\"\\uddf7\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": 5,
+      "stringified": "\"\\uddf7\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 3,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 4,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": 5,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": -1,
+      "stringified": "\"🇰\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": 1,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": 2,
+      "stringified": "\"🇰\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": 3,
+      "stringified": "\"🇰\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": 4,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": 5,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -6,
+      "end": -2,
+      "stringified": "\"🇰\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": -1,
+      "stringified": "\"🇰\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": 1,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": 2,
+      "stringified": "\"🇰\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": 3,
+      "stringified": "\"🇰\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": 4,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": 5,
+      "stringified": "\"🇰🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -4,
+      "end": -2,
+      "stringified": "\"🇰\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "stringified": "\"🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": 3,
+      "stringified": "\"\\ud83c\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": 4,
+      "stringified": "\"🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": 5,
+      "stringified": "\"🇷\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": -4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "🇰🇷",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "stringified": "\"x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 6,
+      "stringified": "\"x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": 7,
+      "stringified": "\"x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -1,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": -1,
+      "stringified": "\"👩‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 1,
+      "stringified": "\"\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 2,
+      "stringified": "\"👩\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 3,
+      "stringified": "\"👩‍\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 4,
+      "stringified": "\"👩‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 5,
+      "stringified": "\"👩‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 6,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": 7,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 0,
+      "end": -2,
+      "stringified": "\"👩‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "stringified": "\"\\udc69‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": -1,
+      "stringified": "\"\\udc69‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 2,
+      "stringified": "\"\\udc69\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 3,
+      "stringified": "\"\\udc69‍\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 4,
+      "stringified": "\"\\udc69‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 5,
+      "stringified": "\"\\udc69‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 6,
+      "stringified": "\"\\udc69‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": 7,
+      "stringified": "\"\\udc69‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 1,
+      "end": -2,
+      "stringified": "\"\\udc69‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "stringified": "\"‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": -1,
+      "stringified": "\"‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 3,
+      "stringified": "\"‍\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 4,
+      "stringified": "\"‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 5,
+      "stringified": "\"‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 6,
+      "stringified": "\"‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": 7,
+      "stringified": "\"‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 2,
+      "end": -2,
+      "stringified": "\"‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "stringified": "\"💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": -1,
+      "stringified": "\"💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 4,
+      "stringified": "\"\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 5,
+      "stringified": "\"💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 6,
+      "stringified": "\"💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": 7,
+      "stringified": "\"💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 3,
+      "end": -2,
+      "stringified": "\"\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "stringified": "\"\\udcbbx\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": -1,
+      "stringified": "\"\\udcbb\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 5,
+      "stringified": "\"\\udcbb\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 6,
+      "stringified": "\"\\udcbbx\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": 7,
+      "stringified": "\"\\udcbbx\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 4,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "stringified": "\"x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 6,
+      "stringified": "\"x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": 7,
+      "stringified": "\"x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 5,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": 7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 6,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": -1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 5,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": 7,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": 7,
+      "end": -2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": -1,
+      "stringified": "\"👩‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 1,
+      "stringified": "\"\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 2,
+      "stringified": "\"👩\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 3,
+      "stringified": "\"👩‍\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 4,
+      "stringified": "\"👩‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 5,
+      "stringified": "\"👩‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 6,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": 7,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -8,
+      "end": -2,
+      "stringified": "\"👩‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": -1,
+      "stringified": "\"👩‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 1,
+      "stringified": "\"\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 2,
+      "stringified": "\"👩\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 3,
+      "stringified": "\"👩‍\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 4,
+      "stringified": "\"👩‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 5,
+      "stringified": "\"👩‍💻\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 6,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": 7,
+      "stringified": "\"👩‍💻x\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -6,
+      "end": -2,
+      "stringified": "\"👩‍\\ud83d\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "stringified": "\"\\udcbbx\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": -1,
+      "stringified": "\"\\udcbb\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 0,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 1,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 2,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 3,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 4,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 5,
+      "stringified": "\"\\udcbb\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 6,
+      "stringified": "\"\\udcbbx\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": 7,
+      "stringified": "\"\\udcbbx\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": -8,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": -6,
+      "stringified": "\"\""
+    },
+    {
+      "text": "👩‍💻x",
+      "start": -2,
+      "end": -2,
+      "stringified": "\"\""
+    }
+  ],
+  "spaces": [
+    {
+      "point": 0,
+      "space": false
+    },
+    {
+      "point": 1,
+      "space": false
+    },
+    {
+      "point": 2,
+      "space": false
+    },
+    {
+      "point": 3,
+      "space": false
+    },
+    {
+      "point": 4,
+      "space": false
+    },
+    {
+      "point": 5,
+      "space": false
+    },
+    {
+      "point": 6,
+      "space": false
+    },
+    {
+      "point": 7,
+      "space": false
+    },
+    {
+      "point": 8,
+      "space": false
+    },
+    {
+      "point": 9,
+      "space": true
+    },
+    {
+      "point": 10,
+      "space": true
+    },
+    {
+      "point": 11,
+      "space": true
+    },
+    {
+      "point": 12,
+      "space": true
+    },
+    {
+      "point": 13,
+      "space": true
+    },
+    {
+      "point": 14,
+      "space": false
+    },
+    {
+      "point": 15,
+      "space": false
+    },
+    {
+      "point": 16,
+      "space": false
+    },
+    {
+      "point": 17,
+      "space": false
+    },
+    {
+      "point": 18,
+      "space": false
+    },
+    {
+      "point": 19,
+      "space": false
+    },
+    {
+      "point": 20,
+      "space": false
+    },
+    {
+      "point": 21,
+      "space": false
+    },
+    {
+      "point": 22,
+      "space": false
+    },
+    {
+      "point": 23,
+      "space": false
+    },
+    {
+      "point": 24,
+      "space": false
+    },
+    {
+      "point": 25,
+      "space": false
+    },
+    {
+      "point": 26,
+      "space": false
+    },
+    {
+      "point": 27,
+      "space": false
+    },
+    {
+      "point": 28,
+      "space": false
+    },
+    {
+      "point": 29,
+      "space": false
+    },
+    {
+      "point": 30,
+      "space": false
+    },
+    {
+      "point": 31,
+      "space": false
+    },
+    {
+      "point": 32,
+      "space": true
+    },
+    {
+      "point": 33,
+      "space": false
+    },
+    {
+      "point": 34,
+      "space": false
+    },
+    {
+      "point": 35,
+      "space": false
+    },
+    {
+      "point": 36,
+      "space": false
+    },
+    {
+      "point": 37,
+      "space": false
+    },
+    {
+      "point": 38,
+      "space": false
+    },
+    {
+      "point": 39,
+      "space": false
+    },
+    {
+      "point": 40,
+      "space": false
+    },
+    {
+      "point": 41,
+      "space": false
+    },
+    {
+      "point": 42,
+      "space": false
+    },
+    {
+      "point": 43,
+      "space": false
+    },
+    {
+      "point": 44,
+      "space": false
+    },
+    {
+      "point": 45,
+      "space": false
+    },
+    {
+      "point": 46,
+      "space": false
+    },
+    {
+      "point": 47,
+      "space": false
+    },
+    {
+      "point": 48,
+      "space": false
+    },
+    {
+      "point": 49,
+      "space": false
+    },
+    {
+      "point": 50,
+      "space": false
+    },
+    {
+      "point": 51,
+      "space": false
+    },
+    {
+      "point": 52,
+      "space": false
+    },
+    {
+      "point": 53,
+      "space": false
+    },
+    {
+      "point": 54,
+      "space": false
+    },
+    {
+      "point": 55,
+      "space": false
+    },
+    {
+      "point": 56,
+      "space": false
+    },
+    {
+      "point": 57,
+      "space": false
+    },
+    {
+      "point": 58,
+      "space": false
+    },
+    {
+      "point": 59,
+      "space": false
+    },
+    {
+      "point": 60,
+      "space": false
+    },
+    {
+      "point": 61,
+      "space": false
+    },
+    {
+      "point": 62,
+      "space": false
+    },
+    {
+      "point": 63,
+      "space": false
+    },
+    {
+      "point": 64,
+      "space": false
+    },
+    {
+      "point": 65,
+      "space": false
+    },
+    {
+      "point": 66,
+      "space": false
+    },
+    {
+      "point": 67,
+      "space": false
+    },
+    {
+      "point": 68,
+      "space": false
+    },
+    {
+      "point": 69,
+      "space": false
+    },
+    {
+      "point": 70,
+      "space": false
+    },
+    {
+      "point": 71,
+      "space": false
+    },
+    {
+      "point": 72,
+      "space": false
+    },
+    {
+      "point": 73,
+      "space": false
+    },
+    {
+      "point": 74,
+      "space": false
+    },
+    {
+      "point": 75,
+      "space": false
+    },
+    {
+      "point": 76,
+      "space": false
+    },
+    {
+      "point": 77,
+      "space": false
+    },
+    {
+      "point": 78,
+      "space": false
+    },
+    {
+      "point": 79,
+      "space": false
+    },
+    {
+      "point": 80,
+      "space": false
+    },
+    {
+      "point": 81,
+      "space": false
+    },
+    {
+      "point": 82,
+      "space": false
+    },
+    {
+      "point": 83,
+      "space": false
+    },
+    {
+      "point": 84,
+      "space": false
+    },
+    {
+      "point": 85,
+      "space": false
+    },
+    {
+      "point": 86,
+      "space": false
+    },
+    {
+      "point": 87,
+      "space": false
+    },
+    {
+      "point": 88,
+      "space": false
+    },
+    {
+      "point": 89,
+      "space": false
+    },
+    {
+      "point": 90,
+      "space": false
+    },
+    {
+      "point": 91,
+      "space": false
+    },
+    {
+      "point": 92,
+      "space": false
+    },
+    {
+      "point": 93,
+      "space": false
+    },
+    {
+      "point": 94,
+      "space": false
+    },
+    {
+      "point": 95,
+      "space": false
+    },
+    {
+      "point": 96,
+      "space": false
+    },
+    {
+      "point": 97,
+      "space": false
+    },
+    {
+      "point": 98,
+      "space": false
+    },
+    {
+      "point": 99,
+      "space": false
+    },
+    {
+      "point": 100,
+      "space": false
+    },
+    {
+      "point": 101,
+      "space": false
+    },
+    {
+      "point": 102,
+      "space": false
+    },
+    {
+      "point": 103,
+      "space": false
+    },
+    {
+      "point": 104,
+      "space": false
+    },
+    {
+      "point": 105,
+      "space": false
+    },
+    {
+      "point": 106,
+      "space": false
+    },
+    {
+      "point": 107,
+      "space": false
+    },
+    {
+      "point": 108,
+      "space": false
+    },
+    {
+      "point": 109,
+      "space": false
+    },
+    {
+      "point": 110,
+      "space": false
+    },
+    {
+      "point": 111,
+      "space": false
+    },
+    {
+      "point": 112,
+      "space": false
+    },
+    {
+      "point": 113,
+      "space": false
+    },
+    {
+      "point": 114,
+      "space": false
+    },
+    {
+      "point": 115,
+      "space": false
+    },
+    {
+      "point": 116,
+      "space": false
+    },
+    {
+      "point": 117,
+      "space": false
+    },
+    {
+      "point": 118,
+      "space": false
+    },
+    {
+      "point": 119,
+      "space": false
+    },
+    {
+      "point": 120,
+      "space": false
+    },
+    {
+      "point": 121,
+      "space": false
+    },
+    {
+      "point": 122,
+      "space": false
+    },
+    {
+      "point": 123,
+      "space": false
+    },
+    {
+      "point": 124,
+      "space": false
+    },
+    {
+      "point": 125,
+      "space": false
+    },
+    {
+      "point": 126,
+      "space": false
+    },
+    {
+      "point": 127,
+      "space": false
+    },
+    {
+      "point": 128,
+      "space": false
+    },
+    {
+      "point": 129,
+      "space": false
+    },
+    {
+      "point": 130,
+      "space": false
+    },
+    {
+      "point": 131,
+      "space": false
+    },
+    {
+      "point": 132,
+      "space": false
+    },
+    {
+      "point": 133,
+      "space": false
+    },
+    {
+      "point": 134,
+      "space": false
+    },
+    {
+      "point": 135,
+      "space": false
+    },
+    {
+      "point": 136,
+      "space": false
+    },
+    {
+      "point": 137,
+      "space": false
+    },
+    {
+      "point": 138,
+      "space": false
+    },
+    {
+      "point": 139,
+      "space": false
+    },
+    {
+      "point": 140,
+      "space": false
+    },
+    {
+      "point": 141,
+      "space": false
+    },
+    {
+      "point": 142,
+      "space": false
+    },
+    {
+      "point": 143,
+      "space": false
+    },
+    {
+      "point": 144,
+      "space": false
+    },
+    {
+      "point": 145,
+      "space": false
+    },
+    {
+      "point": 146,
+      "space": false
+    },
+    {
+      "point": 147,
+      "space": false
+    },
+    {
+      "point": 148,
+      "space": false
+    },
+    {
+      "point": 149,
+      "space": false
+    },
+    {
+      "point": 150,
+      "space": false
+    },
+    {
+      "point": 151,
+      "space": false
+    },
+    {
+      "point": 152,
+      "space": false
+    },
+    {
+      "point": 153,
+      "space": false
+    },
+    {
+      "point": 154,
+      "space": false
+    },
+    {
+      "point": 155,
+      "space": false
+    },
+    {
+      "point": 156,
+      "space": false
+    },
+    {
+      "point": 157,
+      "space": false
+    },
+    {
+      "point": 158,
+      "space": false
+    },
+    {
+      "point": 159,
+      "space": false
+    },
+    {
+      "point": 160,
+      "space": true
+    },
+    {
+      "point": 5760,
+      "space": true
+    },
+    {
+      "point": 6158,
+      "space": false
+    },
+    {
+      "point": 8192,
+      "space": true
+    },
+    {
+      "point": 8193,
+      "space": true
+    },
+    {
+      "point": 8194,
+      "space": true
+    },
+    {
+      "point": 8195,
+      "space": true
+    },
+    {
+      "point": 8196,
+      "space": true
+    },
+    {
+      "point": 8197,
+      "space": true
+    },
+    {
+      "point": 8198,
+      "space": true
+    },
+    {
+      "point": 8199,
+      "space": true
+    },
+    {
+      "point": 8200,
+      "space": true
+    },
+    {
+      "point": 8201,
+      "space": true
+    },
+    {
+      "point": 8202,
+      "space": true
+    },
+    {
+      "point": 8203,
+      "space": false
+    },
+    {
+      "point": 8204,
+      "space": false
+    },
+    {
+      "point": 8205,
+      "space": false
+    },
+    {
+      "point": 8206,
+      "space": false
+    },
+    {
+      "point": 8207,
+      "space": false
+    },
+    {
+      "point": 8232,
+      "space": true
+    },
+    {
+      "point": 8233,
+      "space": true
+    },
+    {
+      "point": 8239,
+      "space": true
+    },
+    {
+      "point": 8287,
+      "space": true
+    },
+    {
+      "point": 8288,
+      "space": false
+    },
+    {
+      "point": 12288,
+      "space": true
+    },
+    {
+      "point": 65279,
+      "space": true
+    },
+    {
+      "point": 65535,
+      "space": false
+    },
+    {
+      "point": 65536,
+      "space": false
+    }
+  ],
+  "splits": [
+    {
+      "text": "",
+      "split": [
+        ""
+      ],
+      "fields": [],
+      "trim": ""
+    },
+    {
+      "text": " ",
+      "split": [
+        "",
+        ""
+      ],
+      "fields": [],
+      "trim": ""
+    },
+    {
+      "text": "﻿one\t two three　",
+      "split": [
+        "",
+        "one",
+        "two",
+        "three",
+        ""
+      ],
+      "fields": [
+        "one",
+        "two",
+        "three"
+      ],
+      "trim": "one\t two three"
+    },
+    {
+      "text": "ab",
+      "split": [
+        "ab"
+      ],
+      "fields": [
+        "ab"
+      ],
+      "trim": "ab"
+    },
+    {
+      "text": "a  b",
+      "split": [
+        "a",
+        "b"
+      ],
+      "fields": [
+        "a",
+        "b"
+      ],
+      "trim": "a  b"
+    },
+    {
+      "text": "😀 \u000b 한글",
+      "split": [
+        "😀",
+        "한글"
+      ],
+      "fields": [
+        "😀",
+        "한글"
+      ],
+      "trim": "😀 \u000b 한글"
+    }
+  ],
+  "fixed": [
+    {
+      "number": "2.5",
+      "digits": 0,
+      "result": "3"
+    },
+    {
+      "number": "-2.5",
+      "digits": 0,
+      "result": "-3"
+    },
+    {
+      "number": "1.25",
+      "digits": 1,
+      "result": "1.3"
+    },
+    {
+      "number": "-1.25",
+      "digits": 1,
+      "result": "-1.3"
+    },
+    {
+      "number": "1.005",
+      "digits": 2,
+      "result": "1.00"
+    },
+    {
+      "number": "2.55",
+      "digits": 1,
+      "result": "2.5"
+    },
+    {
+      "number": "1.9999",
+      "digits": 3,
+      "result": "2.000"
+    },
+    {
+      "number": "-0",
+      "digits": 3,
+      "result": "0.000"
+    },
+    {
+      "number": "-0.00001",
+      "digits": 3,
+      "result": "-0.000"
+    },
+    {
+      "number": "0.3",
+      "digits": 50,
+      "result": "0.29999999999999998889776975374843459576368331909180"
+    },
+    {
+      "number": "5e-324",
+      "digits": 100,
+      "result": "0.0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000"
+    },
+    {
+      "number": "1000000000000000128",
+      "digits": 0,
+      "result": "1000000000000000128"
+    },
+    {
+      "number": "1e21",
+      "digits": 3,
+      "result": "1e+21"
+    },
+    {
+      "number": "-1e21",
+      "digits": 3,
+      "result": "-1e+21"
+    },
+    {
+      "number": "9.999999999999999e20",
+      "digits": 3,
+      "result": "999999999999999868928.000"
+    },
+    {
+      "number": "NaN",
+      "digits": 3,
+      "result": "NaN"
+    },
+    {
+      "number": "Infinity",
+      "digits": 3,
+      "result": "Infinity"
+    },
+    {
+      "number": "-Infinity",
+      "digits": 3,
+      "result": "-Infinity"
+    }
+  ],
+  "json": {
+    "numbers": [
+      "-0",
+      "0",
+      "0.1",
+      "1e-6",
+      "1e-7",
+      "1e20",
+      "1e21",
+      "1.2e21",
+      "1000000000000000128",
+      "5e-324",
+      "1.7976931348623157e308",
+      "NaN",
+      "Infinity",
+      "-Infinity"
+    ],
+    "text": "<&>  \u0000\u000b\b\f\n\r\t\"\\/😀\\u2028",
+    "stringified": "{\"2\":\"two\",\"9\":\"nine\",\"text\":\"<&>  \\u0000\\u000b\\b\\f\\n\\r\\t\\\"\\\\/😀\\\\u2028\",\"floats\":[0,0,0.1,0.000001,1e-7,100000000000000000000,1e+21,1.2e+21,1000000000000000100,5e-324,1.7976931348623157e+308,null,null,null],\"nested\":{\"z\":[\"\\ud83d\",\"\\ude00\"],\"a\":[],\"m\":null}}"
+  }
+}
