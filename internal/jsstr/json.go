@@ -10,10 +10,42 @@ import (
 	"unicode/utf8"
 )
 
+// Member is one property of an Object.
+type Member struct {
+	Key   string
+	Value any
+}
+
+// Object is a JavaScript object with dynamic keys, kept in insertion order.
+// Marshal writes array-index keys first in ascending order and the other keys
+// in insertion order, as JSON.stringify does. Use Set to assign a property.
+type Object []Member
+
+// Set assigns key like obj[key] = value: an existing key keeps its position.
+func (o *Object) Set(key string, value any) {
+	for i := range *o {
+		if (*o)[i].Key == key {
+			(*o)[i].Value = value
+			return
+		}
+	}
+	*o = append(*o, Member{key, value})
+}
+
+// Get returns the value of key and whether it is present.
+func (o Object) Get(key string) (any, bool) {
+	for _, m := range o {
+		if m.Key == key {
+			return m.Value, true
+		}
+	}
+	return nil, false
+}
+
 // Marshal encodes the tree's JSON types with JSON.stringify number and string semantics.
-// Use structs in property insertion order (with json tags) for ordered objects.
+// Use structs in property insertion order (with json tags) or Object for ordered objects.
 // String-keyed maps have no insertion order, so their non-index keys sort lexically.
-// Marshal does not invoke custom marshaler methods.
+// A json.RawMessage is copied as it is. Marshal does not invoke custom marshaler methods.
 func Marshal(v any) ([]byte, error) {
 	return appendValue(nil, reflect.ValueOf(v), 0)
 }
@@ -24,6 +56,15 @@ func appendValue(dst []byte, v reflect.Value, depth int) ([]byte, error) {
 	}
 	if !v.IsValid() {
 		return append(dst, "null"...), nil
+	}
+	switch v.Type() {
+	case reflect.TypeFor[json.RawMessage]():
+		if v.IsNil() {
+			return append(dst, "null"...), nil
+		}
+		return append(dst, v.Bytes()...), nil
+	case reflect.TypeFor[Object]():
+		return appendObject(dst, v.Interface().(Object), depth)
 	}
 	if v.Type() == reflect.TypeFor[json.Number]() {
 		x, err := strconv.ParseFloat(v.String(), 64)
@@ -122,6 +163,27 @@ func appendStruct(dst []byte, v reflect.Value, depth int) ([]byte, error) {
 		dst = append(appendString(dst, f.name), ':')
 		var err error
 		dst, err = appendValue(dst, f.value, depth+1)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return append(dst, '}'), nil
+}
+
+func appendObject(dst []byte, o Object, depth int) ([]byte, error) {
+	if o == nil {
+		return append(dst, "{}"...), nil
+	}
+	members := slices.Clone(o)
+	slices.SortStableFunc(members, func(a, b Member) int { return compareIndices(a.Key, b.Key) })
+	dst = append(dst, '{')
+	for i, m := range members {
+		if i != 0 {
+			dst = append(dst, ',')
+		}
+		dst = append(appendString(dst, m.Key), ':')
+		var err error
+		dst, err = appendValue(dst, reflect.ValueOf(m.Value), depth+1)
 		if err != nil {
 			return nil, err
 		}

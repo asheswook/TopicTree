@@ -20,6 +20,18 @@ Check the port:
 | `state.ts` | `state.json` | `internal/tree` (applyOps, validateState, forget, helpers) |
 | `delivery.ts` | `delivery.json` | `internal/deliver` |
 | `delivery.ts` | `body.json`, `answer.json`, `constants.json` | `internal/clef` |
+| `fncall.ts` | `fncall.json` | `internal/fncall` (tool JSON schemas, zod error texts, askTree rounds) |
+| `growth.ts` + `fakes.ts` | `growth.json` | `internal/growth` (scenario replay on SQLite) |
+| `retrieval.ts` + `fakes.ts` | `retrieval.json` | `internal/retrieval` (scenario replay on SQLite) |
+
+The growth scenario runs the vendored `growExchange` over 25 scripted exchanges with a fake tree client
+(`FakeStore`: in-memory snapshot + pure `applyOps`, row order as the SQL stores read it back), a fake embedder
+(`fakeEmbed`: vocabulary counts, integer-valued so float32 storage is exact) and a scripted model (`answerer`: answers
+by tool and decision ids, `{{new}}` = the proposed node id). `crypto.randomUUID` is replaced by a counter
+(`genId`). The golden records, per exchange, every model request (tool JSON, system text, user JSON), every apply
+request, the GrowthLog, then the memo and the final snapshot. `internal/growth` replays the same script with
+`internal/scripted` against the real SQLite store. The growth LLM schemas are module-private upstream; `gen.ts`
+appends an `export` line to that module while bundling (the vendored file is not changed).
 
 Fixtures are deterministic: fixed UUIDs and a seeded LCG (`lcg` in `strings.ts`) for vectors, both 4-dimensional
 and 1024-dimensional.

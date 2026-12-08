@@ -15,6 +15,11 @@ const build = await Bun.build({
     build.onResolve({ filter: /^zod$/ }, () => ({ path: zod }));
     build.onResolve({ filter: /^\.\.\/protocol$/ }, () => ({ path: here('./stubs/protocol.ts') }));
     build.onResolve({ filter: /recall-types\.ts$/ }, () => ({ path: here('./stubs/recall-types.ts') }));
+    // The growth LLM schemas are module-private upstream; export them for the schema goldens.
+    build.onLoad({ filter: /knowledge-tree-growth\.ts$/ }, async args => ({
+      loader: 'ts',
+      contents: `${await Bun.file(args.path).text()}\nexport { Attach, Patch, Rewrite, Same, MergeSummary, SplitConfirm, ParentConfirm, LinkConfirm };\n`,
+    }));
   } }],
 });
 if (!build.success) throw new AggregateError(build.logs, 'bundle failed');

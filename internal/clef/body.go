@@ -1,6 +1,5 @@
-// Package clef is the Clef classifier's wire format: the request body
-// (core.ts clefBody) and validation of its raw answer (ai.ts rawClef). The
-// HTTP client comes later.
+// Package clef is the Clef classifier: its request body (core.ts clefBody),
+// validation of its raw answer (ai.ts rawClef) and a Workers AI REST client.
 package clef
 
 import (

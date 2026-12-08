@@ -26,17 +26,21 @@ internal/tree/bm25    structure-bm25.ts                                         
 internal/tree         pure: types (schema.ts), helpers, rules, candidates, clustering, RRF, selection,
                       ApplyOps/Validate (core.ts), Forget (forget.ts)                         → jsstr, tree/bm25
 internal/deliver      deliver.ts                                                              → tree, bm25, jsstr
-internal/clef         Clef wire format: request body (clefBody, instructions, `uncertain`), answer validation
-                      (ai.ts rawClef) + Workers AI client later                               → tree, jsstr
+internal/clef         Clef: request body (clefBody), request/answer validation (ai.ts rawClef), Workers AI REST
+                      client (`Client.Judge`, 8 s timeout, measures ms)                       → tree, jsstr
+internal/embed        bge-m3 on Workers AI REST (encodeContext validation: count, 1024 finite) → clef, tree
+internal/llm          thin OpenAI Responses / Anthropic Messages clients (forced single tool call,
+                      net/http) + auxiliary-model choice (auxiliary-model.ts)                → fncall
 internal/golden       test-only: loads parity goldens, compares JSON token-by-token          → jsstr
-internal/fncall       askTree: one function call + validation-repair rounds; declares the
-                      small model interface it needs                                         → (stdlib)
+internal/scripted     test-only: the scenario fakes (fakeEmbed, scripted model, id counter)  → fncall, tree
+internal/fncall       askTree: one function call + validation-repair rounds; zod-subset schemas (JSON schema
+                      + parse with zod's issue text); declares `Model`                        → jsstr
 internal/sqlite       store on SQLite (exact cosine top-N in memory for dense search)        → tree
 internal/postgres     store on Postgres + pgvector HNSW (upstream SQL)                       → tree
 internal/storetest    contract suite run against both stores                                 → tree
 internal/growth       knowledge-tree-growth.ts; declares its store/embedder/LLM interfaces    → tree, fncall
 internal/retrieval    knowledge-tree-retrieval.ts; declares its store/judge/LLM interfaces    → tree, deliver, fncall
-internal/worker       knowledge-tree.ts (claim → grow → finish/fail loop, snapshot cache)     → growth, retrieval
+internal/worker       knowledge-tree.ts (claim → grow → finish/fail loop, snapshot cache)     → growth, retrieval, fncall
 cmd/...               wiring only (main builds concrete stores/clients and passes them in)
 ```
 
@@ -44,8 +48,15 @@ Pure packages never import I/O packages. `growth`/`retrieval` declare the interf
 `postgres.Store`, `clef.Client` etc. satisfy them implicitly. Upstream's HTTP hop (daemon → control routes)
 disappears: each `TreeClient` method maps to a store or model call.
 
-Judge: `retrieval` consumes `Judge(ctx, tree.JudgeRequest) (tree.JudgeAnswer, error)` where the answer is
-`{Choice, Confidence, Probabilities}`. Clef is one implementation (package `clef`), Jev another later. Tree core keeps
+Judge: `retrieval` consumes `Judge(ctx, tree.ClefRequest) (tree.ClefRaw, error)` (raw answer: `Choice`,
+`Confidence`, `Probabilities`, `MS`; no confidence gate). `clef.Client` is one implementation, Jev another later.
+
+Upstream TreeClient → Go: `sources` → `ReadSources`; `vectors` → `ReadVectors(nil)`; `embedTexts` →
+`Embedder.Embed` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
+vectors growth already computed (upstream's route embedded the same text again); `apply` → `ApplyOps`; `search`
+→ `Embed(query[:12000])` + `DenseSearch(…, 48)`; `clef` → `Judge`; `snapshot`/`snapshotSince` → `ReadSnapshot`
+/ `TreeVersion` + `ReadSnapshot`; queue routes → `ClaimNext`/`Finish`/`Fail`. Growth's model is any
+`fncall.Model`; UUIDs come from `growth.Input.NewID` (default `tree.NewUUID`). Tree core keeps
 `ClefCandidates`, `ClefCandidateText`, `ClefChoiceIDs`, `SelectNodes` (they are about tree options, not Clef wire).
 
 Goldens live in `<package>/testdata/*.json`, produced by `bun parity/gen.ts` (see `parity/README.md`). Never edit
@@ -91,6 +102,29 @@ Behaviour kept on purpose even if it looks wrong. Each entry: location, behaviou
   both the rule list and the ranked list is counted twice; `pending` wins over `present`.
 - `ai.ts rawClef`: probabilities under the key `__proto__` are silently dropped by zod, then not checked.
 
+- `knowledge-tree-growth.ts`: the noise batch's `commit` result is ignored (a locally rejected noise attach still
+  returns `noise: true`); the GrowthLog's `node` is then `''`.
+- `knowledge-tree-growth.ts insert`: `title_must_follow_conversation_wording_korean` uses `/[가-힣]/` (syllables
+  only) against `\p{L}` letters per code point, so jamo (ㄱ) count as letters but not as Hangul; the substring
+  fallback compares `toLowerCase()` of the whole user text.
+- `knowledge-tree-growth.ts summaries`: inherited quotes are registered into `texts` after the decisions are
+  started but before any answer is checked, so a fact quoting an inherited pair of a *different* node passes the
+  `checker` (the text map is shared); `commit` then checks quotes against those registered texts, i.e. against the
+  quote itself.
+- `knowledge-tree-growth.ts optional`: only `TreeValidationExhausted` and errors whose message starts with
+  `unknown_message` or contains `quote_not` are skipped; `lift` runs after the decision, so an unknown message id
+  in an accepted answer throws `unknown_message:` and the step is **not** skipped when it happens outside
+  `optional` (patch/ancestor/merge/split/parent lifts) — Go returns that error too.
+- `knowledge-tree-growth.ts confirmMerges`: `merge_asked` counts every pair, including ones whose question failed;
+  a failed question is not remembered.
+- `knowledge-tree-growth.ts maybeSplit`: the `split:` memo is written before the proposal, so a failed or declined
+  split waits 6 more owners.
+- `knowledge-tree-llm.ts askTree`: a rejection's text is the error message cut to 500 UTF-16 units: zod's
+  `JSON.stringify(issues, null, 2)` for schema errors (Go reproduces the issue list exactly), JavaScriptCore's
+  `JSON Parse error: …` for syntax errors, the check's own message otherwise. The rejection replaces, not
+  accumulates; the system text ends with a space when there is none.
+- `knowledge-tree-retrieval.ts`: `memberIdsOf` calls `orderV3` twice with empty docs; `recent` for the auxiliary
+  model is all recent turns (up to 2 exchanges, 600 units each) while Clef gets the last 4.
 - `store.ts forget`: `removed` in the result and in the logged `after` image is deduplicated
   (`[...new Set(result.removed)]`), while `forgetExchanges` itself may list an id twice. Only user messages the tree
   refers to are forgotten; their queue rows are marked done even when nothing in the tree changes.
@@ -109,10 +143,13 @@ Behaviour kept on purpose even if it looks wrong. Each entry: location, behaviou
 
 Behaviour the Go port does **not** reproduce exactly. Each entry says what differs and why it is accepted.
 
-- **Map key order.** `Snapshot.Sequence`, `Snapshot.Entities`, `ApplyRequest.Expected`, `ClefRaw.Probabilities` and
-  the rejected-pair memo are Go maps; `jsstr.Marshal` writes their keys sorted (integer-like keys first), not in JS
-  insertion order. The goldens normalise `sequence`/`entities` to sorted order. Nothing in phase 1 measures or
-  hashes a serialised snapshot; revisit if a later phase sends a snapshot to a model or a byte budget.
+- **Map key order.** *Resolved for everything that reaches a model or a byte budget (phase 3):* every JS object
+  growth, retrieval and fncall build by insertion order is a struct in literal order or a `jsstr.Object` (ordered
+  members, `Set` keeps the first position, index keys first — `JSON.stringify` order); this covers the render cards
+  (`...(detail ? {...} : {})`, `found_by`, `summary` overrides), tool JSON schemas and zod issue objects. Still Go
+  maps, and only there: `Snapshot.Sequence`, `Snapshot.Entities`, `ApplyRequest.Expected`, `ClefRaw.Probabilities`
+  and the growth memo. None of these is sent to a model or measured; `expected` is sent to the store, whose result
+  does not depend on key order. The goldens normalise them to sorted order.
 - **`toLowerCase` on post-Unicode-15 code points.** Go 1.26's tables are Unicode 15.0; Bun 1.3.5 uses ICU 74 /
   Unicode 15.1+ data. `jsstr.Lower` copies the 55 simple mappings that differ (checked over every code point) and
   special-cases İ and Σ, but the Final_Sigma context uses Go's Unicode 15 categories, so Σ next to a character
@@ -124,7 +161,29 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
   Orderings are exact in every fixture, but an exact score tie in JS could in principle be broken differently.
 - **`orderV3.ms`** is wall-clock time and is not compared.
 - **Schema error text.** Go reports which field failed, not zod's issue list; only accept/reject is compared.
-- **`ParseAnswer`** returns `MS = 0`; the HTTP client (later phase) measures the call.
+- **`ParseAnswer`** returns `MS = 0`; `clef.Client.Judge` measures the call (wall time of the HTTP request, which
+  upstream measured inside the control service).
+- **Growth concurrency.** Upstream's `Promise.all` decisions (summary patch ‖ ancestor rewrites, merge questions,
+  parent themes) run as goroutines; the model sees them in a different order. The scenario test compares each
+  exchange's requests as a multiset; contents are byte-identical. Commits stay sequential in upstream order.
+- **Cancellation.** Upstream rethrows the rejection when the signal aborted mid-round; Go returns an error that
+  satisfies `errors.Is(err, ctx.Err())` (guide invariant 9). Retrieval waits for a cancelled auxiliary call to
+  return before `Retrieve` returns (upstream stops awaiting it); the call is cancelled, so this is bounded.
+- **`JSON.parse` messages.** `fncall.ParseJSON` reproduces JavaScriptCore's syntax-error text for the corpus in
+  `parity/fncall.ts` (unexpected EOF/token/identifier, missing `}`/`]`/`:`, bad escape, trailing data); other
+  malformed inputs may word the rejection differently. Accept/reject is always the same.
+- **Zod subset.** `fncall.Schema` implements only what tree decisions use: strict objects, string min/max, number
+  min/max/int (safe-integer), boolean, string enum, array min/max, nullable. Issue order, `continue: false` of
+  `.int()` (skips the enclosing array's length checks) and messages follow zod 4.4.3.
+- **Worker scope.** No daemon outbox, runs table or mode gate: this product enqueues through the store. The memo is
+  `Worker.Memo` + optional `SaveMemo` (upstream: daemon SQLite). A claim error waits one `Tick` (upstream: next
+  daemon tick, error logged). Failure reasons: `validation:<name>`, otherwise the error text (no HTTP codes).
+- **Retrieval timing.** `snapshot_ms`/`search_ms`/… are wall time and not compared; `decided_by`, `clef_confidence`,
+  `clef_error`, `candidates`, `delivered`, `bytes` are. `clef_error` is the Go error text, not the route's
+  message.
+- **LLM adapters** send a forced call (`tool_choice` function/tool, parallel calls off) and no streaming; upstream's
+  providers stream with `tool_choice: auto` and rely on the prompt ("Call X exactly once"). The request sequence
+  fncall builds is identical; what the provider returns may differ.
 - **`QueueBackoffMS` with negative attempts** truncates to an `int` (upstream returns e.g. `1250`, Go too, but
   `5000 * 2**-13` would be fractional upstream). Attempts are always `>= 1`; the golden covers `-1..100`.
 
@@ -230,8 +289,14 @@ the `pgvector` bottle only ships for `@18/@19`, so build v1.0.0 from source with
 
 - `parity/`: bun scripts import the vendored TS, run fixtures, write golden JSON into each package's `testdata/`;
   Go tests compare (`internal/golden`). Regenerating twice must give byte-identical files.
-- Growth/retrieval: scripted-LLM scenario replays (fake store/models) recording every LLM request; Go must produce the
-  identical request sequence and resulting ops.
+- Growth/retrieval: scripted-LLM scenario replays (see `parity/README.md`). Growth: 25 exchanges covering noise,
+  attach, create with parent, the Korean-title rejection → repair round, summary patch + ancestor rewrite, merge
+  no (memo) / yes with summary, split at 12 owners, governs and reference links, the sweep at exchange 25 (parent
+  theme with a rejected quote → repair), and validation exhaustion → fallback create. Go replays it on SQLite:
+  every model request (tool JSON, system, user JSON) and every apply request byte-identical, GrowthLogs, memo and
+  final snapshot equal. Retrieval: Clef confident (aux cancelled), Clef uncertain → aux (with a repair round),
+  aux timeout → RRF fallback (synctest), Clef failure with a small budget, empty tree → nil; the rendered packet is
+  byte-identical.
 - Store: one contract suite run against SQLite and Postgres. Its core property: after any batch (random batches from
   all op kinds, three fixed seeds, plus forgets), `ReadSnapshot` equals `tree.ApplyOps` on the previous snapshot,
   reordered as the SQL orders rows (`storetest.Canonical`); results, `knowledge_ops` images and `TreeVersion` are

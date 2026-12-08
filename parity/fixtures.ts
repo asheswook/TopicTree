@@ -5,6 +5,9 @@ import { schemaGoldens } from './schema.ts';
 import { rulesFixtures } from './rules.ts';
 import { clefGoldens, deliveryGoldens } from './delivery.ts';
 import { stateFixtures } from './state.ts';
+import { growthGoldens } from './growth.ts';
+import { fncallGoldens } from './fncall.ts';
+import { retrievalGoldens } from './retrieval.ts';
 
 export const goldens = {
   jsstr: stringGoldens(),
@@ -12,4 +15,7 @@ export const goldens = {
   tree: { ...schemaGoldens(), rules: rulesFixtures(), state: await stateFixtures() },
   deliver: deliveryGoldens(),
   clef: await clefGoldens(),
+  fncall: await fncallGoldens(),
+  growth: await growthGoldens(),
+  retrieval: await retrievalGoldens(),
 };

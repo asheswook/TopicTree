@@ -66,3 +66,6 @@ func appendNumber(dst []byte, x float64) []byte {
 	}
 	return dst
 }
+
+// FormatNumber is Number.prototype.toString for finite numbers.
+func FormatNumber(x float64) string { return string(appendNumber(nil, x)) }
