@@ -112,7 +112,7 @@ func testEmbeddings(t *testing.T, b Backend) {
 	// After the text changes, the old vector stays but a new one for the old
 	// hash is stale.
 	u2 := f.user("rename")
-	f.apply(u2, []tree.Op{{Op: "set_title", NodeID: B, Title: "B2"}}, nil)
+	f.apply(u2, []tree.Op{{Op: tree.OpSetTitle, NodeID: B, Title: "B2"}}, nil)
 	if res := f.embed(itemB); !cmp.Equal(res.Stale, []string{B}) {
 		t.Errorf("SetEmbeddings(old hash) = %+v, want B stale", res)
 	}

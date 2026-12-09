@@ -140,6 +140,23 @@ type SplitPart struct {
 	Owners  []string `json:"owners"`
 }
 
+// Op names: the value of Op.Op for each of the 13 variants.
+const (
+	OpCreateNode   = "create_node"
+	OpAttach       = "attach"
+	OpPatchSummary = "patch_summary"
+	OpSetSummary   = "set_summary"
+	OpMerge        = "merge"
+	OpSplit        = "split"
+	OpCreateParent = "create_parent"
+	OpAddLink      = "add_link"
+	OpSetStatus    = "set_status"
+	OpSetKind      = "set_kind"
+	OpSetParent    = "set_parent"
+	OpSetTitle     = "set_title"
+	OpDropNode     = "drop_node"
+)
+
 // Op is one tree operation. It holds the fields of all 13 variants
 // (create_node, attach, patch_summary, set_summary, merge, split,
 // create_parent, add_link, set_status, set_kind, set_parent, set_title,

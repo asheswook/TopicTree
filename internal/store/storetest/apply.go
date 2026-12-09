@@ -135,7 +135,7 @@ func testApplyRejections(t *testing.T, b Backend) {
 	A := tree.NewUUID()
 	res, _ := f.apply(u1, []tree.Op{createNode(A, "Fox", nil), attach(A, u1)}, nil)
 	rev := res.Revisions[A]
-	title := tree.Op{Op: "set_title", NodeID: A, Title: "Renamed"}
+	title := tree.Op{Op: tree.OpSetTitle, NodeID: A, Title: "Renamed"}
 
 	t.Run("stale_revision", func(t *testing.T) {
 		f.t = t
@@ -176,9 +176,9 @@ func testApplyRejections(t *testing.T, b Backend) {
 	})
 	t.Run("schema", func(t *testing.T) {
 		f.t = t
-		f.reject(u2, []tree.Op{{Op: "set_title", NodeID: A, Title: ""}}, nil, tree.ErrSchema)
+		f.reject(u2, []tree.Op{{Op: tree.OpSetTitle, NodeID: A, Title: ""}}, nil, tree.ErrSchema)
 		f.reject(u2, nil, nil, tree.ErrSchema)
-		f.reject(u2, []tree.Op{{Op: "set_title", NodeID: "nope", Title: "x"}}, nil, tree.ErrSchema)
+		f.reject(u2, []tree.Op{{Op: tree.OpSetTitle, NodeID: "nope", Title: "x"}}, nil, tree.ErrSchema)
 	})
 	f.t = t
 	// The rejected batches left nothing behind: the next valid batch applies.
@@ -201,7 +201,7 @@ func testQuoteRetention(t *testing.T, b Backend) {
 	f.apply(denied, []tree.Op{attach(A, denied)}, nil)
 	f.reject(denied, []tree.Op{patch(A, fact("x", denied, denied, "denied"))}, nil, store.ErrInvalidEvidence)
 	// Every quote of a batch is checked, including one a later op removes.
-	f.reject(u1, []tree.Op{patch(A, fact("y", u1, u1, "missing")), {Op: "set_summary", NodeID: A, Facts: []tree.Fact{}}}, nil, store.ErrInvalidOperation)
+	f.reject(u1, []tree.Op{patch(A, fact("y", u1, u1, "missing")), {Op: tree.OpSetSummary, NodeID: A, Facts: []tree.Fact{}}}, nil, store.ErrInvalidOperation)
 }
 
 func testDropNodeCascade(t *testing.T, b Backend) {

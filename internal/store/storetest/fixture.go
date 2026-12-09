@@ -203,11 +203,11 @@ func decode(t *testing.T, b []byte) any {
 // ---------- op builders ----------
 
 func createNode(id, title string, parent *string) tree.Op {
-	return tree.Op{Op: "create_node", ID: id, Kind: string(tree.NodeTopic), Title: title, ParentID: parent}
+	return tree.Op{Op: tree.OpCreateNode, ID: id, Kind: string(tree.NodeTopic), Title: title, ParentID: parent}
 }
 
 func attach(node, user string) tree.Op {
-	return tree.Op{Op: "attach", NodeID: node, UserMessageID: user}
+	return tree.Op{Op: tree.OpAttach, NodeID: node, UserMessageID: user}
 }
 
 func fact(text, user, message, quote string) tree.Fact {
@@ -215,20 +215,20 @@ func fact(text, user, message, quote string) tree.Fact {
 }
 
 func patch(node string, facts ...tree.Fact) tree.Op {
-	return tree.Op{Op: "patch_summary", NodeID: node, Facts: facts}
+	return tree.Op{Op: tree.OpPatchSummary, NodeID: node, Facts: facts}
 }
 
 func link(from, to string, kind tree.LinkKind, ev tree.Evidence) tree.Op {
-	return tree.Op{Op: "add_link", From: from, To: to, Kind: string(kind), Evidence: []tree.Evidence{ev}, Confidence: 0.5}
+	return tree.Op{Op: tree.OpAddLink, From: from, To: to, Kind: string(kind), Evidence: []tree.Evidence{ev}, Confidence: 0.5}
 }
 
-func merge(from, into string) tree.Op { return tree.Op{Op: "merge", From: from, Into: into} }
+func merge(from, into string) tree.Op { return tree.Op{Op: tree.OpMerge, From: from, Into: into} }
 
 func setParent(node string, parent *string) tree.Op {
-	return tree.Op{Op: "set_parent", NodeID: node, ParentID: parent}
+	return tree.Op{Op: tree.OpSetParent, NodeID: node, ParentID: parent}
 }
 
-func drop(node string) tree.Op { return tree.Op{Op: "drop_node", NodeID: node} }
+func drop(node string) tree.Op { return tree.Op{Op: tree.OpDropNode, NodeID: node} }
 
 func ev(user, message, quote string) tree.Evidence {
 	return tree.Evidence{UserMessageID: user, MessageID: message, Quote: quote}

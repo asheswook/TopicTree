@@ -142,7 +142,7 @@ func testConcurrentExpected(t *testing.T, b Backend) {
 	for i, u := range []string{u1, u2} {
 		wg.Go(func() {
 			_, errs[i] = f.s.ApplyOps(f.ctx(), tree.ApplyRequest{UserMessageID: u, Ops: []tree.Op{
-				{Op: "set_title", NodeID: A, Title: fmt.Sprint("title ", i)},
+				{Op: tree.OpSetTitle, NodeID: A, Title: fmt.Sprint("title ", i)},
 			}, Expected: map[string]int{A: res.Revisions[A]}})
 		})
 	}

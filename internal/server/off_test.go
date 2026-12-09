@@ -46,8 +46,8 @@ func TestOptionalOff(t *testing.T) {
 	}
 	node := tree.NewUUID()
 	if _, err := h.ApplyOps(ctx, tree.ApplyRequest{UserMessageID: user1, Ops: []tree.Op{
-		{Op: "create_node", ID: node, Kind: string(tree.NodeTopic), Title: "Kafka brokers"},
-		{Op: "attach", NodeID: node, UserMessageID: user1},
+		{Op: tree.OpCreateNode, ID: node, Kind: string(tree.NodeTopic), Title: "Kafka brokers"},
+		{Op: tree.OpAttach, NodeID: node, UserMessageID: user1},
 	}}); err != nil {
 		t.Fatal(err)
 	}

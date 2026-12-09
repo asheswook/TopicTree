@@ -103,7 +103,7 @@ func decodeAndEncode(schema string, input []byte) (string, error) {
 
 func TestOpMarshalFillsDefaults(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
-	o := Op{Op: "create_parent", ID: id, Title: "Parent", MemberIDs: []string{id, id}}
+	o := Op{Op: OpCreateParent, ID: id, Title: "Parent", MemberIDs: []string{id, id}}
 	got, err := json.Marshal(o)
 	if err != nil {
 		t.Fatal(err)

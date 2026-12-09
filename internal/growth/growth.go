@@ -185,14 +185,14 @@ func (c *run) grow(ctx context.Context) (Result, error) {
 		var ops []tree.Op
 		var expect []string
 		if prevNode != nil && prevNode.Status != tree.NodeMerged {
-			ops = []tree.Op{{Op: "attach", NodeID: prevNode.ID, UserMessageID: c.user, Noise: true}}
+			ops = []tree.Op{{Op: tree.OpAttach, NodeID: prevNode.ID, UserMessageID: c.user, Noise: true}}
 		} else {
 			id := c.newID()
 			title := jsstr.Slice(jsstr.TrimSpace(userText), 0, 40)
 			if title == "" {
 				title = "(빈 입력)"
 			}
-			ops = []tree.Op{{Op: "create_node", ID: id, Kind: string(tree.NodeTopic), Title: title}, {Op: "attach", NodeID: id, UserMessageID: c.user, Noise: true}}
+			ops = []tree.Op{{Op: tree.OpCreateNode, ID: id, Kind: string(tree.NodeTopic), Title: title}, {Op: tree.OpAttach, NodeID: id, UserMessageID: c.user, Noise: true}}
 		}
 		if prevNode != nil {
 			expect = []string{prevNode.ID}
@@ -503,13 +503,21 @@ func pairSet(lists ...[]pair) map[pair]bool {
 	return out
 }
 
+// The texts are upstream's error messages ("unknown_message:<id>",
+// "quote_not_in_supplied_text:<id>"), which reach the model in repair rounds;
+// optional skips a step on either.
+var (
+	errUnknownMessage = errors.New("unknown_message")
+	errQuoteNotInText = errors.New("quote_not_in_supplied_text")
+)
+
 // lift converts model evidence into stored evidence with its exchange id.
 func (c *run) lift(f lFact) (tree.Fact, error) {
 	out := tree.Fact{Text: jsstr.Slice(f.Text, 0, 500), Evidence: make([]tree.Evidence, 0, len(f.Evidence))}
 	for _, e := range f.Evidence {
 		t, ok := c.texts[e.MessageID]
 		if !ok {
-			return tree.Fact{}, errors.New("unknown_message:" + e.MessageID)
+			return tree.Fact{}, fmt.Errorf("%w:%s", errUnknownMessage, e.MessageID)
 		}
 		out.Evidence = append(out.Evidence, tree.Evidence{UserMessageID: t.exchange, MessageID: e.MessageID, Quote: e.Quote})
 	}
@@ -536,7 +544,7 @@ func (c *run) checker(inherited map[pair]bool) func(lFact) error {
 		for _, e := range f.Evidence {
 			t, ok := c.texts[e.MessageID]
 			if (!ok || !jsstr.Includes(t.text, e.Quote)) && !inherited[pair{e.MessageID, e.Quote}] {
-				return errors.New("quote_not_in_supplied_text:" + e.MessageID)
+				return fmt.Errorf("%w:%s", errQuoteNotInText, e.MessageID)
 			}
 		}
 		return nil
@@ -559,7 +567,7 @@ func ask[T any](ctx context.Context, c *run, spec fncall.Spec[T]) (T, error) {
 }
 
 // decide asks one decision without counting it; it is safe to call from
-// concurrent jobs (runParallel counts them).
+// concurrent jobs (parallel counts them).
 func decide[T any](ctx context.Context, c *run, spec fncall.Spec[T]) (T, error) {
 	return fncall.Ask(ctx, c.g.model, spec)
 }
@@ -569,8 +577,7 @@ func (c *run) optional(ctx context.Context, name string, err error) error {
 	if err == nil || ctx.Err() != nil {
 		return err
 	}
-	msg := err.Error()
-	if _, ok := errors.AsType[*fncall.ValidationExhaustedError](err); ok || strings.HasPrefix(msg, "unknown_message") || strings.Contains(msg, "quote_not") {
+	if _, ok := errors.AsType[*fncall.ValidationExhaustedError](err); ok || errors.Is(err, errUnknownMessage) || errors.Is(err, errQuoteNotInText) {
 		c.ops.add("fail_"+name, 1)
 		return nil
 	}
@@ -806,7 +813,7 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 		if title == "" {
 			title = "대화"
 		}
-		ops = append(ops, tree.Op{Op: "create_node", ID: newID, Kind: kind, Title: jsstr.Slice(title, 0, 300), Aliases: aliases, Entities: entities, ParentID: parentID})
+		ops = append(ops, tree.Op{Op: tree.OpCreateNode, ID: newID, Kind: kind, Title: jsstr.Slice(title, 0, 300), Aliases: aliases, Entities: entities, ParentID: parentID})
 		c.ops.add("create", 1)
 		if parentID != nil && *parentID != "" {
 			c.ops.add("create_child", 1)
@@ -815,7 +822,7 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 		target = *answer.OwnerID
 		c.ops.add("attach", 1)
 		if len(aliases) > 0 {
-			ops = append(ops, tree.Op{Op: "patch_summary", NodeID: target, Remove: []int{}, Facts: []tree.Fact{}, Aliases: aliases})
+			ops = append(ops, tree.Op{Op: tree.OpPatchSummary, NodeID: target, Remove: []int{}, Facts: []tree.Fact{}, Aliases: aliases})
 		}
 	}
 	others := []string{}
@@ -824,7 +831,7 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 			others = append(others, m)
 		}
 	}
-	ops = append(ops, tree.Op{Op: "attach", NodeID: target, UserMessageID: c.user, Mentions: others, Entities: entities})
+	ops = append(ops, tree.Op{Op: tree.OpAttach, NodeID: target, UserMessageID: c.user, Mentions: others, Entities: entities})
 	var expect []string
 	if !created {
 		expect = append(expect, target)
@@ -896,7 +903,7 @@ func (c *run) summaries(ctx context.Context, target string) error {
 		}
 	}
 	patchInherited := pairSet(pairsOf(n.Summary))
-	jobs := []func() (any, error){func() (any, error) {
+	patchJob := func() (patchAnswer, error) {
 		return decide(ctx, c, fncall.Spec[patchAnswer]{
 			Name: "tree_summary_patch", Schema: patchSchema, Instruction: patchInstruction,
 			Data: patchData{c.renderWith(n, renderFacts(n.Summary)), ex, prior},
@@ -913,7 +920,8 @@ func (c *run) summaries(ctx context.Context, target string) error {
 				return nil
 			},
 		})
-	}}
+	}
+	ancJobs := make([]func() (rewriteAnswer, error), 0, len(anc))
 	for _, a := range anc {
 		kids := s.Children(a.ID)
 		lists := [][]pair{pairsOf(a.Summary)}
@@ -924,7 +932,7 @@ func (c *run) summaries(ctx context.Context, target string) error {
 		}
 		inherited := pairSet(lists...)
 		data := ancestorData{c.renderWith(a, renderFacts(a.Summary)), views, ex, target}
-		jobs = append(jobs, func() (any, error) {
+		ancJobs = append(ancJobs, func() (rewriteAnswer, error) {
 			return decide(ctx, c, fncall.Spec[rewriteAnswer]{
 				Name: "tree_ancestor_summary", Schema: rewriteSchema, Instruction: ancestorInstruction, Data: data,
 				Check: func(v rewriteAnswer) error { return checkAll(v.Facts, c.checker(inherited)) },
@@ -941,22 +949,23 @@ func (c *run) summaries(ctx context.Context, target string) error {
 			c.inherit(k.Summary)
 		}
 	}
-	answers, errs := c.runParallel(jobs)
-	var firstErr error
-	for i, err := range errs {
-		name := "ancestor"
-		if i == 0 {
-			name = "patch"
-		}
-		if err := c.optional(ctx, name, err); err != nil && firstErr == nil {
+	// The patch and the ancestor rewrites are one Promise.all upstream.
+	c.llm += 1 + len(ancJobs)
+	waitPatch, waitRewrites := start([]func() (patchAnswer, error){patchJob}), start(ancJobs)
+	patches, patchErrs := waitPatch()
+	rewrites, rewriteErrs := waitRewrites()
+	patch, patchErr := patches[0], patchErrs[0]
+	firstErr := c.optional(ctx, "patch", patchErr)
+	for _, err := range rewriteErrs {
+		if err := c.optional(ctx, "ancestor", err); err != nil && firstErr == nil {
 			firstErr = err
 		}
 	}
 	if firstErr != nil {
 		return firstErr
 	}
-	if errs[0] == nil {
-		p := answers[0].(patchAnswer)
+	if patchErr == nil {
+		p := patch
 		facts, err := c.liftAll(p.Facts)
 		if err != nil {
 			return err
@@ -975,7 +984,7 @@ func (c *run) summaries(ctx context.Context, target string) error {
 				aliases = append(aliases, a)
 			}
 		}
-		ok, err := c.commit(ctx, "patch", []tree.Op{{Op: "patch_summary", NodeID: target, Remove: p.RemoveFactIndexes, Facts: facts, Aliases: aliases}}, []string{target})
+		ok, err := c.commit(ctx, "patch", []tree.Op{{Op: tree.OpPatchSummary, NodeID: target, Remove: p.RemoveFactIndexes, Facts: facts, Aliases: aliases}}, []string{target})
 		if err != nil {
 			return err
 		}
@@ -984,15 +993,15 @@ func (c *run) summaries(ctx context.Context, target string) error {
 		}
 	}
 	for i, a := range anc {
-		if errs[i+1] != nil {
+		if rewriteErrs[i] != nil {
 			continue
 		}
-		r := answers[i+1].(rewriteAnswer)
+		r := rewrites[i]
 		facts, err := c.liftAll(r.Facts)
 		if err != nil {
 			return err
 		}
-		ok, err := c.commit(ctx, "ancestor", []tree.Op{{Op: "set_summary", NodeID: a.ID, Facts: facts}}, []string{a.ID})
+		ok, err := c.commit(ctx, "ancestor", []tree.Op{{Op: tree.OpSetSummary, NodeID: a.ID, Facts: facts}}, []string{a.ID})
 		if err != nil {
 			return err
 		}
@@ -1003,18 +1012,27 @@ func (c *run) summaries(ctx context.Context, target string) error {
 	return nil
 }
 
-// runParallel runs model decisions concurrently, as upstream's Promise.all,
-// counts them and waits for all of them. Jobs use decide and must not change
-// c; they may read c.texts.
-func (c *run) runParallel(jobs []func() (any, error)) ([]any, []error) {
+// parallel runs one model decision per job concurrently, as upstream's
+// Promise.all, counts them and waits for all of them. Jobs use decide and
+// must not change c; they may read c.texts.
+func parallel[T any](c *run, jobs []func() (T, error)) ([]T, []error) {
 	c.llm += len(jobs)
-	vals, errs := make([]any, len(jobs)), make([]error, len(jobs))
+	return start(jobs)()
+}
+
+// start starts one goroutine per job and returns a function that waits for
+// them and returns their results in job order. It does not count the
+// decisions; parallel does.
+func start[T any](jobs []func() (T, error)) func() ([]T, []error) {
+	vals, errs := make([]T, len(jobs)), make([]error, len(jobs))
 	var wg sync.WaitGroup
 	for i, job := range jobs {
 		wg.Go(func() { vals[i], errs[i] = job() })
 	}
-	wg.Wait()
-	return vals, errs
+	return func() ([]T, []error) {
+		wg.Wait()
+		return vals, errs
+	}
 }
 
 const sameInstruction = "Do these two nodes cover the SAME topic, such that a user would naturally expect their exchanges in one place (e.g. the same person's catch-up on different days, the same schedule unit, the same investigation)? Different aspects of a broader theme, or merely related topics, are NOT the same. Answer yes/no with a brief rationale."
@@ -1051,14 +1069,14 @@ func (c *run) confirmMerges(ctx context.Context, pairs []tree.PairScore, limit i
 		}
 	}
 	todo = head(todo, limit)
-	jobs := make([]func() (any, error), len(todo))
+	jobs := make([]func() (sameAnswer, error), len(todo))
 	for i, p := range todo {
 		data := sameData{c.render(*s.Node(p.A), true), c.render(*s.Node(p.B), true), fixed3(p.Cos), p.Shared}
-		jobs[i] = func() (any, error) {
+		jobs[i] = func() (sameAnswer, error) {
 			return decide(ctx, c, fncall.Spec[sameAnswer]{Name: "tree_same_topic", Schema: sameSchema, Data: data, Instruction: sameInstruction})
 		}
 	}
-	answers, errs := c.runParallel(jobs)
+	answers, errs := parallel(c, jobs)
 	for _, err := range errs {
 		if err := c.optional(ctx, "same_topic", err); err != nil {
 			return err
@@ -1070,7 +1088,7 @@ func (c *run) confirmMerges(ctx context.Context, pairs []tree.PairScore, limit i
 		if errs[i] != nil {
 			continue
 		}
-		ans := answers[i].(sameAnswer)
+		ans := answers[i]
 		if !ans.SameTopic {
 			tree.Remember(*s, c.memo, "merge", p.A, p.B)
 			continue
@@ -1097,7 +1115,7 @@ func (c *run) confirmMerges(ctx context.Context, pairs []tree.PairScore, limit i
 		if err := c.optional(ctx, "merge_summary", err); err != nil {
 			return err
 		}
-		op := tree.Op{Op: "merge", From: from.ID, Into: into.ID}
+		op := tree.Op{Op: tree.OpMerge, From: from.ID, Into: into.ID}
 		if err == nil {
 			if op.Summary, err = c.liftAll(ms.Facts); err != nil {
 				return err
@@ -1271,7 +1289,7 @@ func (c *run) maybeSplit(ctx context.Context, nodeID string) error {
 	if slices.ContainsFunc(parts, func(p tree.SplitPart) bool { return len(p.Owners) == 0 }) {
 		return nil
 	}
-	ok, err := c.commit(ctx, "split", []tree.Op{{Op: "split", NodeID: n.ID, Parts: parts}}, []string{n.ID})
+	ok, err := c.commit(ctx, "split", []tree.Op{{Op: tree.OpSplit, NodeID: n.ID, Parts: parts}}, []string{n.ID})
 	if err != nil {
 		return err
 	}
@@ -1314,7 +1332,7 @@ func (c *run) periodic(ctx context.Context) error {
 		}
 	}
 	clusters = head(clusters, 5)
-	jobs := make([]func() (any, error), len(clusters))
+	jobs := make([]func() (parentAnswer, error), len(clusters))
 	for i, cl := range clusters {
 		ns := make([]tree.Node, len(cl))
 		var lists [][]pair
@@ -1330,7 +1348,7 @@ func (c *run) periodic(ctx context.Context) error {
 		for j, n := range ns {
 			views[j] = c.renderWith(n, renderFacts(tail(n.Summary, 6)))
 		}
-		jobs[i] = func() (any, error) {
+		jobs[i] = func() (parentAnswer, error) {
 			return decide(ctx, c, fncall.Spec[parentAnswer]{
 				Name: "tree_parent_theme", Schema: parentConfirmSchema, Instruction: parentInstruction, Data: parentData{views},
 				Check: func(v parentAnswer) error {
@@ -1345,7 +1363,7 @@ func (c *run) periodic(ctx context.Context) error {
 			})
 		}
 	}
-	answers, errs := c.runParallel(jobs)
+	answers, errs := parallel(c, jobs)
 	for _, err := range errs {
 		if err := c.optional(ctx, "parent", err); err != nil {
 			return err
@@ -1356,7 +1374,7 @@ func (c *run) periodic(ctx context.Context) error {
 		if errs[i] != nil {
 			continue
 		}
-		a := answers[i].(parentAnswer)
+		a := answers[i]
 		if !a.ShareParent {
 			continue
 		}
@@ -1365,7 +1383,7 @@ func (c *run) periodic(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		op := tree.Op{Op: "create_parent", ID: id, MemberIDs: cl, Title: jsstr.Slice(jsstr.TrimSpace(a.Title), 0, 300), Kind: string(tree.NodeTopic), Aliases: a.Aliases, Facts: facts}
+		op := tree.Op{Op: tree.OpCreateParent, ID: id, MemberIDs: cl, Title: jsstr.Slice(jsstr.TrimSpace(a.Title), 0, 300), Kind: string(tree.NodeTopic), Aliases: a.Aliases, Facts: facts}
 		ok, err := c.commit(ctx, "parent", []tree.Op{op}, cl)
 		if err != nil {
 			return err
@@ -1445,7 +1463,7 @@ func (c *run) links(ctx context.Context, target string, created bool, entities [
 			continue
 		}
 		fromID, toID := from.ID, to.ID
-		ok, err := c.commit(ctx, "link", []tree.Op{{Op: "add_link", From: fromID, To: toID, Kind: string(kind), Evidence: ev, Confidence: 0.8}}, nil)
+		ok, err := c.commit(ctx, "link", []tree.Op{{Op: tree.OpAddLink, From: fromID, To: toID, Kind: string(kind), Evidence: ev, Confidence: 0.8}}, nil)
 		if err != nil {
 			return err
 		}

@@ -212,7 +212,7 @@ func TestErrorMessage(t *testing.T) {
 
 func TestApplyOpsRejectsFieldOutsideVariant(t *testing.T) {
 	const id = "00000000-0000-4000-8000-000000000001"
-	ops := []Op{{Op: "drop_node", NodeID: id, Title: "stray"}}
+	ops := []Op{{Op: OpDropNode, NodeID: id, Title: "stray"}}
 	_, err := ApplyOps(EmptyState(), ops, ApplyContext{UserMessageID: id, Sequence: 1})
 	if !errors.Is(err, ErrSchema) {
 		t.Errorf("ApplyOps(%+v) error = %v, want ErrSchema (zod .strict rejects unknown keys)", ops, err)

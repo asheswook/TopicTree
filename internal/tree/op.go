@@ -162,36 +162,36 @@ func (r ApplyRequest) MarshalJSON() ([]byte, error) {
 func (o *Op) schema() ([]schemaField, error) {
 	var fields []schemaField
 	switch o.Op {
-	case "create_node":
+	case OpCreateNode:
 		fields = []schemaField{
 			field("id", &o.ID, uuid), field("kind", &o.Kind, asString(nodeKind)), field("title", &o.Title, title),
 			arrayField("aliases", &o.Aliases, aliases, true), arrayField("entities", &o.Entities, entities, true),
 			field("parent_id", &o.ParentID, nullable(uuid), nil),
 		}
-	case "attach":
+	case OpAttach:
 		fields = []schemaField{
 			field("node_id", &o.NodeID, uuid), field("user_message_id", &o.UserMessageID, uuid),
 			field("noise", &o.Noise, scalar[bool], false), arrayField("mentions", &o.Mentions, array(0, 16, uuid), true),
 			arrayField("entities", &o.Entities, entities, true),
 		}
-	case "patch_summary":
+	case OpPatchSummary:
 		fields = []schemaField{
 			field("node_id", &o.NodeID, uuid), arrayField("remove", &o.Remove, array(0, SummaryMaxFacts, nonnegativeInt), true),
 			arrayField("facts", &o.Facts, facts, true), arrayField("aliases", &o.Aliases, aliases, true),
 		}
-	case "set_summary":
+	case OpSetSummary:
 		fields = []schemaField{field("node_id", &o.NodeID, uuid), arrayField("facts", &o.Facts, facts, false)}
-	case "merge":
+	case OpMerge:
 		summary := field("summary", &o.Summary, facts, nil)
 		if o.Summary == nil {
 			summary.omit = true
 		}
 		fields = []schemaField{field("from", &o.From, uuid), field("into", &o.Into, uuid), summary}
-	case "split":
+	case OpSplit:
 		fields = []schemaField{
 			field("node_id", &o.NodeID, uuid), arrayField("parts", &o.Parts, array(2, 3, decodeSplitPart), false),
 		}
-	case "create_parent":
+	case OpCreateParent:
 		kind := field("kind", &o.Kind, asString(nodeKind), string(NodeTopic))
 		if o.Kind == "" {
 			kind.value = string(NodeTopic)
@@ -200,20 +200,20 @@ func (o *Op) schema() ([]schemaField, error) {
 			field("id", &o.ID, uuid), arrayField("member_ids", &o.MemberIDs, array(2, 8, uuid), false), field("title", &o.Title, title),
 			kind, arrayField("aliases", &o.Aliases, aliases, true), arrayField("facts", &o.Facts, facts, true),
 		}
-	case "add_link":
+	case OpAddLink:
 		fields = []schemaField{
 			field("from", &o.From, uuid), field("to", &o.To, uuid), field("kind", &o.Kind, asString(enum(LinkBranch, LinkPartOf, LinkReference, LinkGoverns))),
 			arrayField("evidence", &o.Evidence, evidence, false), field("confidence", &o.Confidence, confidence),
 		}
-	case "set_status":
+	case OpSetStatus:
 		fields = []schemaField{field("node_id", &o.NodeID, uuid), field("status", &o.Status, enum(NodeActive, NodeArchived))}
-	case "set_kind":
+	case OpSetKind:
 		fields = []schemaField{field("node_id", &o.NodeID, uuid), field("kind", &o.Kind, asString(nodeKind))}
-	case "set_parent":
+	case OpSetParent:
 		fields = []schemaField{field("node_id", &o.NodeID, uuid), field("parent_id", &o.ParentID, nullable(uuid))}
-	case "set_title":
+	case OpSetTitle:
 		fields = []schemaField{field("node_id", &o.NodeID, uuid), field("title", &o.Title, title), arrayField("aliases", &o.Aliases, aliases, true)}
-	case "drop_node":
+	case OpDropNode:
 		fields = []schemaField{field("node_id", &o.NodeID, uuid)}
 	default:
 		return nil, fmt.Errorf("op: unknown operation %q", o.Op)

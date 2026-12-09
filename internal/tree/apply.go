@@ -347,18 +347,18 @@ func removeNodes(s *Snapshot, dead map[string]bool) {
 func applyOp(s *Snapshot, op Op, ctx ApplyContext) error {
 	seq := ctx.Sequence
 	switch op.Op {
-	case "create_node":
+	case OpCreateNode:
 		_, err := createNode(s, op, seq)
 		return err
-	case "attach":
+	case OpAttach:
 		return attach(s, op, ctx)
-	case "merge":
+	case OpMerge:
 		return mergeNodes(s, op, seq)
-	case "split":
+	case OpSplit:
 		return splitNode(s, op, seq)
-	case "create_parent":
+	case OpCreateParent:
 		return createParent(s, op, seq)
-	case "add_link":
+	case OpAddLink:
 		return addLink(s, op)
 	}
 	// The remaining operations all start with live1(node_id, "not_live").
@@ -367,15 +367,15 @@ func applyOp(s *Snapshot, op Op, ctx ApplyContext) error {
 		return err
 	}
 	switch op.Op {
-	case "patch_summary":
+	case OpPatchSummary:
 		return patchSummary(n, op, seq)
-	case "set_summary":
+	case OpSetSummary:
 		n.Summary = op.Facts
 		bump(n, seq)
-	case "set_status":
+	case OpSetStatus:
 		n.Status = op.Status
 		bump(n, seq)
-	case "set_kind":
+	case OpSetKind:
 		kind := NodeKind(op.Kind)
 		if kind == NodeRule && hasChildren(*s, n.ID) {
 			return &Error{"rule_with_children", n.ID}
@@ -386,7 +386,7 @@ func applyOp(s *Snapshot, op Op, ctx ApplyContext) error {
 		if kind != NodeRule {
 			s.Links = filter(s.Links, func(l Link) bool { return l.Kind != LinkGoverns || l.From != n.ID })
 		}
-	case "set_parent":
+	case OpSetParent:
 		if op.ParentID != nil {
 			p, err := live1(s, *op.ParentID, "invalid_parent")
 			if err != nil {
@@ -399,14 +399,14 @@ func applyOp(s *Snapshot, op Op, ctx ApplyContext) error {
 		n.ParentID = clonePtr(op.ParentID)
 		bump(n, seq)
 		return RecomputeDepth(s)
-	case "set_title":
+	case OpSetTitle:
 		title := jsstr.TrimSpace(op.Title)
 		if title == "" {
 			return &Error{Code: "empty_title"}
 		}
 		n.Title, n.Aliases = title, aliasesFor(title, op.Aliases)
 		bump(n, seq)
-	case "drop_node":
+	case OpDropNode:
 		if len(n.Owners) > 0 || hasChildren(*s, n.ID) {
 			return &Error{"drop_nonempty_node", n.ID}
 		}
@@ -427,15 +427,15 @@ func OpEvidence(ops []Op) []Evidence {
 	}
 	for _, op := range ops {
 		switch op.Op {
-		case "patch_summary", "set_summary", "create_parent":
+		case OpPatchSummary, OpSetSummary, OpCreateParent:
 			add(op.Facts)
-		case "merge":
+		case OpMerge:
 			add(op.Summary)
-		case "split":
+		case OpSplit:
 			for _, p := range op.Parts {
 				add(p.Facts)
 			}
-		case "add_link":
+		case OpAddLink:
 			out = append(out, op.Evidence...)
 		}
 	}

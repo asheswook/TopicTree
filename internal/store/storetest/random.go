@@ -186,7 +186,7 @@ func (g *generator) randomOp(s tree.Snapshot, nodes []string) (tree.Op, bool) {
 		op.Aliases = []string{fmt.Sprint("alias ", g.rnd.IntN(4))}
 		return op, true
 	case 2:
-		return tree.Op{Op: "set_summary", NodeID: n, Facts: g.facts(s, g.rnd.IntN(3))}, true
+		return tree.Op{Op: tree.OpSetSummary, NodeID: n, Facts: g.facts(s, g.rnd.IntN(3))}, true
 	case 3, 4:
 		e, ok := g.evidence(s)
 		if !ok {
@@ -205,20 +205,20 @@ func (g *generator) randomOp(s tree.Snapshot, nodes []string) (tree.Op, bool) {
 		}
 		return setParent(n, parent), true
 	case 7:
-		return tree.Op{Op: "set_title", NodeID: n, Title: fmt.Sprint("title ", g.rnd.IntN(100)), Aliases: []string{"x"}}, true
+		return tree.Op{Op: tree.OpSetTitle, NodeID: n, Title: fmt.Sprint("title ", g.rnd.IntN(100)), Aliases: []string{"x"}}, true
 	case 8:
 		kinds := []tree.NodeKind{tree.NodeTopic, tree.NodeRule, tree.NodeEvent}
-		return tree.Op{Op: "set_kind", NodeID: n, Kind: string(kinds[g.rnd.IntN(3)])}, true
+		return tree.Op{Op: tree.OpSetKind, NodeID: n, Kind: string(kinds[g.rnd.IntN(3)])}, true
 	case 9:
 		status := tree.NodeActive
 		if g.rnd.IntN(2) == 0 {
 			status = tree.NodeArchived
 		}
-		return tree.Op{Op: "set_status", NodeID: n, Status: status}, true
+		return tree.Op{Op: tree.OpSetStatus, NodeID: n, Status: status}, true
 	case 10:
 		return drop(n), true
 	default:
-		return tree.Op{Op: "create_parent", ID: g.uuid(), MemberIDs: []string{n, g.pick(nodes)}, Title: "parent", Facts: g.facts(s, 1)}, true
+		return tree.Op{Op: tree.OpCreateParent, ID: g.uuid(), MemberIDs: []string{n, g.pick(nodes)}, Title: "parent", Facts: g.facts(s, 1)}, true
 	}
 }
 
