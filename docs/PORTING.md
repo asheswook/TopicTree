@@ -18,7 +18,7 @@ Upstream: https://github.com/asheswook/cracker @ `a6f0ef3` (MIT). Reference sour
 
 ## Package layout and dependency direction
 
-Code follows the general Go style guide at `~/go-style/` (start with its README; invariants are mandatory). This file adds only port-specific rules, which win over the general guide where they conflict (see *Parity beats idiom*). Packages are nouns, not layers; an interface is declared once, by the package that owns the concept (`store.Workspace`, `retrieval.Judge`, `fncall.Model`).
+Code follows the general Go style guide (go-style v3.2; start with its README; invariants are mandatory); its lint configuration is `.golangci.yml` at the repository root. This file adds only port-specific rules, which win over the general guide where they conflict (see *Parity beats idiom*). Packages are nouns, not layers; an interface is declared once, by the package that owns the concept (`store.Workspace`, `retrieval.Judge`, `fncall.Model`).
 
 ```
 internal/jsstr        JS-parity string/number/JSON helpers (no deps)
@@ -148,9 +148,9 @@ Behaviour kept on purpose even if it looks wrong. Each entry: location, behaviou
 - `store.ts setEmbeddings`: the vector is validated only for items whose hash matches; a malformed vector of a stale
   item is reported as stale, not as an error. An invalid vector of a fresh item fails the whole call.
 - `store.ts claimNext(null)`: not ported. Upstream tries at most 32 workspaces by their lowest open sequence. Here
-  every claim is made on a workspace handle (`Workspace.ClaimNext`); the supervisor lists queued workspaces
+  every claim is made on a workspace handle (`Workspace.ClaimNext`); `server.Server.Run` lists queued workspaces
   (`QueuedWorkspaces`) and drains each one. No caller needed the all-workspaces claim, so its branch and contract
-  test were removed with the move to handles (docs/REFACTOR.md, decision 2).
+  test were removed with the move to handles (docs/REFACTOR.md, decision 1).
 
 ## Parity gaps
 
@@ -285,6 +285,13 @@ the `pgvector` bottle only ships for `@18/@19`, so build v1.0.0 from source with
 - JSON that reaches a model or a byte budget is produced by the parity encoder, with struct field order = upstream object-literal order. Plain `encoding/json` elsewhere.
 - Do not fix upstream quirks; keep them, add `// upstream:` comment, list under *Known upstream quirks*.
 - Translate structure, not syntax: a `.filter().map().slice()` chain becomes a plain loop when that is clearer.
+- Kept on purpose (reviewed, not changed): the algorithm entry points of `tree` stay free functions with
+  upstream's names and optional trailing parameters (`tree.ApplyOps(s, ops, ctx)`, `tree.Descend(s, q, vec,
+  opts...)`, `tree.KeywordRank(s, text, limit...)`, `tree.ClefCandidates`, …), and `store` keeps its flat layout
+  with the pure parts of store.ts next to the shared types. Each name maps one-to-one to an upstream function, so a
+  diff against upstream stays readable, and every golden case calls them in that shape; reshaping them would churn
+  the goldens for no behaviour change. Names that stutter after the package name (`tree.TreeSelection`,
+  `store.StoreVector`) are upstream's names kept for that traceability.
 
 ## JS → Go parity hazards (must be handled explicitly)
 

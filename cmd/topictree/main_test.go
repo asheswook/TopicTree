@@ -169,7 +169,7 @@ type status struct {
 	Nodes int               `json:"nodes"`
 }
 
-// waitGrown waits until n exchanges are done; the worker runs on its own.
+// waitGrown waits until n exchanges are done; growth runs on its own.
 func (in *instance) waitGrown(t *testing.T, n int) {
 	t.Helper()
 	deadline := time.Now().Add(20 * time.Second)

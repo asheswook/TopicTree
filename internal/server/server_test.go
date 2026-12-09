@@ -215,7 +215,7 @@ func TestRecallEmptyTree(t *testing.T) {
 	}
 }
 
-// The flow through the handlers with the worker stepped by hand: store,
+// The flow through the handlers with growth stepped by hand: store,
 // grow, recall, status, nodes, forget.
 func TestExchangeGrowRecallForget(t *testing.T) {
 	f := newFixtureJudge(t, failingJudge{})
@@ -298,7 +298,7 @@ func TestRequeue(t *testing.T) {
 }
 
 // A recall whose client goes away writes no response, and while it runs the
-// worker does not claim.
+// growth does not claim.
 func TestRecallCancelledAndBusy(t *testing.T) {
 	judge := blockingJudge{entered: make(chan struct{})}
 	f := newFixtureJudge(t, judge)

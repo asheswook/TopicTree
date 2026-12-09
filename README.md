@@ -109,7 +109,7 @@ Earlier development builds were called `kt`. They used `KT_*` variables and `kt`
 
 ```sh
 go vet ./... && go test -race ./... && go fix -diff ./...
-golangci-lint run --config ~/go-style/golangci.yml ./...
+golangci-lint run ./...   # .golangci.yml: the go-style guide's config (v3.2)
 (cd adapters/opencode && bun install && bun test && bunx tsc --noEmit)
 ```
 

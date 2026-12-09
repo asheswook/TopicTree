@@ -239,7 +239,7 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 	select {
 	case err = <-done:
 	case <-shutdownCtx.Done():
-		log.Warn("topictree.shutdown_timeout", "abandoned", "workers or requests")
+		log.Warn("topictree.shutdown_timeout", "abandoned", "growth or requests")
 		return nil
 	}
 	closed := make(chan struct{})

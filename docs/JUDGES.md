@@ -11,7 +11,7 @@ The judge is the fast path; the gate decides how often it is trusted alone.
 
 | `--judge` | Client | Default gate | State |
 |---|---|---|---|
-| `clef` (default) | `internal/clef` (Workers AI `@cf/cracker/clef`) | 0.35 (`tree.ClefConfidence`, upstream's deployed gate) | implemented |
+| `clef` (default) | `internal/clef` (Workers AI `@cf/cloudflare/clef`) | 0.35 (`tree.ClefConfidence`, upstream's deployed gate) | implemented |
 | `none` | none: `retrieval.Retriever.Judge` is nil (`clef_error` is `"judge: none"`) | — | implemented; the auxiliary model, then RRF, decide |
 | `jev` | — | to be calibrated | **extension point, not implemented** |
 

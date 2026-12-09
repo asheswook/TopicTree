@@ -337,7 +337,7 @@ func TestHookEndToEnd(t *testing.T) {
 		t.Errorf("first injection = %q, want nothing", out)
 	}
 	// Stop fires again for a continuation. Whether the second reply replaces
-	// the first depends on whether the worker claimed the exchange in
+	// the first depends on whether growth claimed the exchange in
 	// between (last before claim wins; deterministic cases are in the store
 	// and server tests); either way there is one exchange.
 	hook(event(map[string]any{"session_id": "s1", "prompt_id": "p1", "last_assistant_message": "Use min.insync.replicas=2."}), "claude", "stop")

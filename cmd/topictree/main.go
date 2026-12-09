@@ -1,7 +1,7 @@
 // Command topictree is a topic-tree memory for coding agents (a Go port of
 // Cracker's knowledge tree).
 //
-//	topictree serve [flags]              the HTTP API plus the growth workers
+//	topictree serve [flags]              the HTTP API plus the growth loop
 //	topictree hook <agent> <event>       an agent hook (Claude Code, Codex)
 //	topictree mcp [flags]                the MCP server (stdio), a proxy to topictree serve
 //	topictree install <agent> [--write]  print or write an agent's configuration
@@ -36,7 +36,7 @@ func main() {
 const usage = `usage: topictree <command> [flags]
 
 commands:
-  serve     run the HTTP API and the growth workers
+  serve     run the HTTP API and the growth loop
   hook      run an agent hook: topictree hook <claude|codex> <user-prompt-submit|stop>
   mcp       run the MCP server on stdin/stdout
   install   print (or --write) the config for claude, codex or opencode
