@@ -50,19 +50,8 @@ func (j blockingJudge) Judge(ctx context.Context, _ tree.ClefRequest) (tree.Clef
 type fixture struct {
 	path  string
 	srv   *Server
-	store *sqlite.Workspace
+	store store.Workspace
 	h     http.Handler
-}
-
-// bridge is the func main passes for opening workspaces of st.
-func bridge(st *sqlite.Store) func(string) (store.Workspace, error) {
-	return func(id string) (store.Workspace, error) {
-		w, err := st.Workspace(id)
-		if err != nil {
-			return nil, err
-		}
-		return w, nil
-	}
 }
 
 // newServer opens a fresh store and returns a server on it with no optional
@@ -75,7 +64,7 @@ func newServer(t *testing.T) (*Server, *sqlite.Store, string) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv, err := New(bridge(st), st.QueuedWorkspaces, token)
+	srv, err := New(st.Workspace, st.QueuedWorkspaces, token)
 	if err != nil {
 		t.Fatal(err)
 	}

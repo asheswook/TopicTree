@@ -15,7 +15,6 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/store/storetest"
 	"github.com/asheswook/topictree/internal/tree"
 )
@@ -74,7 +73,7 @@ func run(m *testing.M) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	s.Close()
+	_ = s.Close() // pool close cannot fail
 	return m.Run(), nil
 }
 
@@ -188,15 +187,9 @@ func open(t *testing.T) storetest.Backend {
 	if err != nil {
 		t.Fatalf("Open: %v", err)
 	}
-	t.Cleanup(s.Close)
+	t.Cleanup(func() { _ = s.Close() })
 	return storetest.Backend{
-		Open: func(id string) (store.Workspace, error) {
-			w, err := s.Workspace(id)
-			if err != nil {
-				return nil, err
-			}
-			return w, nil
-		},
+		Open:   s.Workspace,
 		Queued: s.QueuedWorkspaces,
 		Rewind: func(ctx context.Context, workspace string, d time.Duration) error {
 			by := fmt.Sprintf("%d microseconds", d.Microseconds())

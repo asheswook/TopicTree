@@ -143,7 +143,9 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 }
 
 // openCopy opens workspace ws of a private copy of the database file at path.
-func openCopy(t *testing.T, path, ws string) *sqlite.Workspace {
+//
+//nolint:ireturn // the store's handle is the shared interface (store.Workspace)
+func openCopy(t *testing.T, path, ws string) store.Workspace {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {

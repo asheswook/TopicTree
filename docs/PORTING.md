@@ -50,9 +50,9 @@ internal/server       HTTP API + knowledge-tree.ts (Run: claim → grow → fini
 cmd/topictree         wiring (concrete stores and clients, the open/queued funcs), hook, mcp, install
 ```
 
-Pure packages never import I/O packages. Every consumer of a store takes a `store.Workspace` handle; `main`
-passes `server.New` a func that opens one (`(*sqlite.Store).Workspace` or `(*postgres.Store).Workspace`,
-returning an explicit nil interface on failure) and the store's `QueuedWorkspaces`. Optional dependencies are
+Pure packages never import I/O packages. Every consumer of a store takes a `store.Workspace` handle. Both stores'
+`Workspace(id)` methods return that interface (driver style, like `driver.Conn.Begin` returning `driver.Tx`), so
+`main` passes `server.New` the method values `st.Workspace` and `st.QueuedWorkspaces`. Optional dependencies are
 nil when off: no embedder (`tree.EmbedFunc`), no judge, no auxiliary model, no growth model. Upstream's HTTP hop
 (daemon → control routes) disappears: each `TreeClient` method maps to a store or model call.
 
@@ -230,7 +230,7 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
 
 Packages `internal/postgres` and `internal/sqlite` each export `Store` with `QueuedWorkspaces`, `Close` and
 `Workspace(id)`, which checks the id (`tree.ErrSchema`, the text of `tree.CheckIDs`) and returns the
-workspace's handle. Both handles implement `store.Workspace`: `PutMessage` (this product owns messages; upstream
+workspace's handle as a `store.Workspace` (a nil interface on error). Both handles implement `store.Workspace`: `PutMessage` (this product owns messages; upstream
 read the host app's table), `ReadSnapshot`, `TreeVersion`, `ReadSources`, `ApplyOps`, `SetEmbeddings`,
 `ReadVectors`, `DenseSearch`, `Enqueue`, `EnqueueBackfill`, `ClaimNext`, `Finish`, `Fail`, `Release`,
 `RequeueParked`, `QueueStatus`, `Forget`, and for the service (docs/SERVICE.md) `PutExchange`, `ReadMemo`,

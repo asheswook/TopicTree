@@ -24,7 +24,6 @@ import (
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/server"
 	"github.com/asheswook/topictree/internal/sqlite"
-	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -130,54 +129,41 @@ func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
 	return nil, 0, fmt.Errorf("topictree serve: --judge %q: want clef or none", c.Judge)
 }
 
-// db is an open store as serve uses it: the per-workspace handle, the
-// queued-workspace list and the close function. They are funcs because the
-// two stores' Workspace methods return their own handle types.
-type db struct {
-	open   func(id string) (store.Workspace, error)
-	queued func(ctx context.Context) ([]string, error)
-	close  func()
-}
-
-// openStore opens the database named by dsn. The caller bounds close.
-func openStore(ctx context.Context, dsn string) (db, error) {
+// openServer opens the database named by dsn and returns a server on it
+// and the store's io.Closer. The caller bounds Close.
+func openServer(ctx context.Context, dsn, token string) (*server.Server, io.Closer, error) {
 	switch {
 	case strings.HasPrefix(dsn, "sqlite://"):
 		path := strings.TrimPrefix(dsn, "sqlite://")
 		if path == "" {
-			return db{}, errors.New("--db sqlite:// needs a path")
+			return nil, nil, errors.New("--db sqlite:// needs a path")
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return db{}, err
+			return nil, nil, err
 		}
 		st, err := sqlite.Open(ctx, path)
 		if err != nil {
-			return db{}, err
+			return nil, nil, err
 		}
-		open := func(id string) (store.Workspace, error) {
-			w, err := st.Workspace(id)
-			if err != nil {
-				return nil, err // not w: a nil *sqlite.Workspace is a non-nil interface
-			}
-			return w, nil
+		srv, err := server.New(st.Workspace, st.QueuedWorkspaces, token)
+		if err != nil {
+			_ = st.Close() // nothing was written
+			return nil, nil, err
 		}
-		// A committed SQLite transaction is durable; Close only releases the file.
-		return db{open: open, queued: st.QueuedWorkspaces, close: func() { _ = st.Close() }}, nil
+		return srv, st, nil
 	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
 		st, err := postgres.Open(ctx, dsn)
 		if err != nil {
-			return db{}, err
+			return nil, nil, err
 		}
-		open := func(id string) (store.Workspace, error) {
-			w, err := st.Workspace(id)
-			if err != nil {
-				return nil, err // not w: a nil *postgres.Workspace is a non-nil interface
-			}
-			return w, nil
+		srv, err := server.New(st.Workspace, st.QueuedWorkspaces, token)
+		if err != nil {
+			_ = st.Close() // nothing was written
+			return nil, nil, err
 		}
-		return db{open: open, queued: st.QueuedWorkspaces, close: st.Close}, nil
+		return srv, st, nil
 	}
-	return db{}, fmt.Errorf("--db %q: want sqlite:///path or postgres://", dsn)
+	return nil, nil, fmt.Errorf("--db %q: want sqlite:///path or postgres://", dsn)
 }
 
 // serve runs the API and the growth loop until ctx ends, then shuts down
@@ -190,16 +176,13 @@ func openStore(ctx context.Context, dsn string) (db, error) {
 // short is retried from the queue).
 func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
-	st, err := openStore(ctx, cfg.DB)
+	srv, st, err := openServer(ctx, cfg.DB, cfg.Token)
 	if err != nil {
 		return err
 	}
-	closeStore := st.close
-	srv, err := server.New(st.open, st.queued, cfg.Token)
-	if err != nil {
-		closeStore()
-		return err
-	}
+	// A committed transaction is durable on both stores; Close only
+	// releases connections, so its error has nowhere useful to go.
+	closeStore := func() { _ = st.Close() }
 	srv.Grower, srv.Retriever, srv.MaxBody, srv.Log = m.grower(), m.retriever(), cfg.MaxBody, log
 
 	ln, err := net.Listen("tcp", cfg.Addr)

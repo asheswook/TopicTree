@@ -24,7 +24,9 @@ import (
 func id(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
 
 // handle returns the store's handle of workspace id.
-func handle(t *testing.T, st *sqlite.Store, id string) *sqlite.Workspace {
+//
+//nolint:ireturn // the store's handle is the shared interface (store.Workspace)
+func handle(t *testing.T, st *sqlite.Store, id string) store.Workspace {
 	t.Helper()
 	w, err := st.Workspace(id)
 	if err != nil {
@@ -35,7 +37,9 @@ func handle(t *testing.T, st *sqlite.Store, id string) *sqlite.Workspace {
 
 // queuedStore opens workspace in a new store with one queued exchange per
 // text.
-func queuedStore(t *testing.T, texts ...string) *sqlite.Workspace {
+//
+//nolint:ireturn // the store's handle is the shared interface (store.Workspace)
+func queuedStore(t *testing.T, texts ...string) store.Workspace {
 	t.Helper()
 	ctx := context.Background()
 	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "tree.db"))
@@ -89,7 +93,7 @@ func growing(t *testing.T, ws store.Workspace, model fncall.Model) (*Server, *sp
 
 // savedMemos counts SaveMemo calls.
 type savedMemos struct {
-	*sqlite.Workspace
+	store.Workspace
 	n atomic.Int32
 }
 
@@ -142,7 +146,7 @@ func TestStepGrowsAndFinishes(t *testing.T) {
 // staleOnce fails the first apply with a stale revision, as if another
 // writer had changed a node.
 type staleOnce struct {
-	*sqlite.Workspace
+	store.Workspace
 	failed atomic.Bool
 }
 
@@ -349,7 +353,7 @@ func TestRun(t *testing.T) {
 		put(other, "How should the quarterly report be structured?")
 		script := map[string][]string{"tree_attach:*": {create("Topic")}}
 		maps.Copy(script, defaults)
-		srv, err := New(bridge(st), st.QueuedWorkspaces, token)
+		srv, err := New(st.Workspace, st.QueuedWorkspaces, token)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -419,7 +423,7 @@ func TestRunCancelReleases(t *testing.T) {
 			<-ctx.Done()
 			return ctx.Err()
 		}}
-		srv, err := New(bridge(st), st.QueuedWorkspaces, token)
+		srv, err := New(st.Workspace, st.QueuedWorkspaces, token)
 		if err != nil {
 			t.Fatal(err)
 		}

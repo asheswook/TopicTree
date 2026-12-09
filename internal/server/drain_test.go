@@ -17,7 +17,7 @@ import (
 
 // flakyMemo fails the first ReadMemo after holding it until released.
 type flakyMemo struct {
-	*sqlite.Workspace
+	store.Workspace
 	entered, release chan struct{}
 	failed           bool
 }

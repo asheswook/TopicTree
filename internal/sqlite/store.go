@@ -85,16 +85,19 @@ func Open(ctx context.Context, path string) (*Store, error) {
 func (s *Store) Close() error { return s.db.Close() }
 
 // Workspace is one workspace of the store: every method reads or writes only
-// that workspace's rows. It is safe for concurrent use.
+// that workspace's rows. It is safe for concurrent use. Store.Workspace
+// returns it as a store.Workspace.
 type Workspace struct {
 	s  *Store
 	id string
 }
 
 // Workspace returns the handle of the workspace id. It does no I/O; an id
-// that is not a UUID fails with tree.ErrSchema, as tree.CheckIDs reports it.
-// The workspace row is created by the first write to it.
-func (s *Store) Workspace(id string) (*Workspace, error) {
+// that is not a UUID fails with tree.ErrSchema, as tree.CheckIDs reports it,
+// and a nil interface. The workspace row is created by the first write to it.
+//
+//nolint:ireturn // driver-style: both backends return the shared interface (go-style shapes.md Two backends)
+func (s *Store) Workspace(id string) (store.Workspace, error) {
 	if err := tree.CheckIDs(id); err != nil {
 		return nil, err
 	}

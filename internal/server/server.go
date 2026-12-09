@@ -58,8 +58,8 @@ type Server struct {
 }
 
 // New returns a Server on a store. open returns the store's handle of a
-// workspace and must return a nil interface (not a nil handle) with its
-// error; queued lists the workspaces with open queue items (the store's
+// workspace ((*sqlite.Store).Workspace or (*postgres.Store).Workspace) and
+// must return a nil interface with its error; queued lists the workspaces with open queue items (the store's
 // QueuedWorkspaces). token is the bearer token every /v1 request must carry.
 // All three are required.
 func New(open func(id string) (store.Workspace, error), queued func(ctx context.Context) ([]string, error), token string) (*Server, error) {

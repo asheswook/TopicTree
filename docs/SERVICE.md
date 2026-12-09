@@ -120,7 +120,7 @@ Service examples (not installed): `deploy/dev.topictree.serve.plist` (launchd) a
 
 ## Code
 
-- `cmd/topictree`: `run`, flag and config parsing (`config.go`), model and store wiring plus the shutdown sequence (`serve.go`: `openStore` builds the `open`/`queued` funcs for SQLite or Postgres, `newModels` the optional model clients, each nil when off), and the typed HTTP client the hook and the MCP server use (`client.go`).
+- `cmd/topictree`: `run`, flag and config parsing (`config.go`), model and store wiring plus the shutdown sequence (`serve.go`: `openServer` opens SQLite or Postgres and passes its `Workspace` and `QueuedWorkspaces` method values to `server.New`, `newModels` the optional model clients, each nil when off), and the typed HTTP client the hook and the MCP server use (`client.go`).
 - `internal/server`: `server.New(open, queued, token)`, routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, the recall-in-flight counter, and the growth loop `Run` (per-workspace drains, wakes, the snapshot cache, memo through the store). Handlers call the workspace handle, the `growth.Grower` and the `retrieval.Retriever` directly; there is no service layer.
 - Stores (`(*sqlite.Store).Workspace` and `(*postgres.Store).Workspace` return handles implementing `store.Workspace`; same contract in `internal/store/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
 

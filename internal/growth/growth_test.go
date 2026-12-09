@@ -52,7 +52,7 @@ type Message struct {
 
 // recorder records the apply requests growth sends to the store.
 type recorder struct {
-	*sqlite.Workspace
+	store.Workspace
 	mu      sync.Mutex
 	applies []tree.ApplyRequest
 }
@@ -66,7 +66,9 @@ func (r *recorder) ApplyOps(ctx context.Context, req tree.ApplyRequest) (tree.Ap
 
 // openStore opens the scenario's workspace in a SQLite store holding its
 // messages.
-func openStore(t *testing.T, sc Scenario) *sqlite.Workspace {
+//
+//nolint:ireturn // the store's handle is the shared interface (store.Workspace)
+func openStore(t *testing.T, sc Scenario) store.Workspace {
 	t.Helper()
 	db, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "tree.db"))
 	if err != nil {
