@@ -9,7 +9,6 @@ import (
 	"errors"
 	"fmt"
 	"math"
-	"net/http"
 	"time"
 
 	"github.com/asheswook/topictree/internal/jsstr"
@@ -32,15 +31,9 @@ var ErrInvalid = errors.New("invalid_embeddings")
 // DomainError context_embedding_unavailable).
 var ErrUnavailable = errors.New("context_embedding_unavailable")
 
-// Client embeds texts with bge-m3.
+// Client embeds texts with bge-m3 on Workers AI.
 type Client struct {
-	// Account is the Cloudflare account id; Token is an API token allowed to
-	// run Workers AI.
-	Account, Token string
-	// BaseURL defaults to workersai.DefaultBaseURL.
-	BaseURL string
-	// HTTP defaults to http.DefaultClient.
-	HTTP *http.Client
+	AI workersai.Client
 }
 
 type request struct {
@@ -55,7 +48,7 @@ func (c *Client) Embed(ctx context.Context, texts []string) ([][]float64, error)
 	if err != nil {
 		return nil, fmt.Errorf("embed: %w", err)
 	}
-	data, err := workersai.Run(ctx, c.HTTP, c.BaseURL, c.Account, c.Token, Model, body, Timeout)
+	data, err := c.AI.Run(ctx, Model, body, Timeout)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, ctx.Err())

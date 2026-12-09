@@ -25,6 +25,7 @@ import (
 	"github.com/asheswook/topictree/internal/server"
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/workersai"
 )
 
 // models are the model clients serve wires into the server. Each may be
@@ -66,7 +67,7 @@ func newModels(c config) (models, error) {
 	var m models
 	cf := c.CFAccount != "" && c.CFToken != ""
 	if cf {
-		m.Embed = (&embed.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}).Embed
+		m.Embed = (&embed.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}}).Embed
 	} else {
 		m.Notes = append(m.Notes, "no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off")
 	}
@@ -122,7 +123,7 @@ func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
 		if !cf {
 			return nil, 0, nil // reported with the missing credentials
 		}
-		return &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeout}}, gate(tree.ClefConfidence), nil
+		return &clef.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeout}}}, gate(tree.ClefConfidence), nil
 	case "none":
 		return nil, 0, nil
 	}

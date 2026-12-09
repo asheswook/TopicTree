@@ -21,7 +21,7 @@ func TestRun(t *testing.T) {
 		_, _ = io.WriteString(w, `{"result":{"ok":true},"success":true}`)
 	}))
 	defer srv.Close()
-	got, err := workersai.Run(context.Background(), srv.Client(), srv.URL, "a/b", "tok", "@cf/x/y", []byte(`{"q":1}`), time.Second)
+	got, err := workersai.Client{Account: "a/b", Token: "tok", BaseURL: srv.URL, HTTP: srv.Client()}.Run(context.Background(), "@cf/x/y", []byte(`{"q":1}`), time.Second)
 	if err != nil || string(got) != `{"ok":true}` {
 		t.Errorf("Run = %s, %v", got, err)
 	}

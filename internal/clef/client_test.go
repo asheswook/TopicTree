@@ -12,6 +12,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/clef"
 	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/workersai"
 )
 
 var request = tree.ClefRequest{
@@ -38,7 +39,7 @@ func TestClientJudge(t *testing.T) {
 		_, _ = io.WriteString(w, `{"result":{"answers":{"context":{"type":"choice","choice":"context_1","confidence":0.7,"probabilities":{"context_1":0.7,"uncertain":0.3}}}},"success":true,"errors":[]}`)
 	}))
 	defer srv.Close()
-	c := &clef.Client{Account: "acct", Token: "tok", BaseURL: srv.URL + "/client/v4", HTTP: srv.Client()}
+	c := &clef.Client{AI: workersai.Client{Account: "acct", Token: "tok", BaseURL: srv.URL + "/client/v4", HTTP: srv.Client()}}
 	got, err := c.Judge(t.Context(), request)
 	if err != nil {
 		t.Fatalf("Judge: %v", err)
@@ -66,7 +67,7 @@ func TestClientErrors(t *testing.T) {
 				_, _ = io.WriteString(w, tt.body)
 			}))
 			defer srv.Close()
-			c := &clef.Client{Account: "a", Token: "t", BaseURL: srv.URL, HTTP: srv.Client()}
+			c := &clef.Client{AI: workersai.Client{Account: "a", Token: "t", BaseURL: srv.URL, HTTP: srv.Client()}}
 			_, err := c.Judge(t.Context(), request)
 			if !errors.Is(err, tt.want) || !errors.Is(err, clef.ErrUnavailable) {
 				t.Errorf("Judge error = %v, want %v", err, tt.want)
@@ -86,7 +87,7 @@ func TestClientTimeout(t *testing.T) {
 			<-r.Context().Done()
 			return nil, r.Context().Err()
 		})
-		c := &clef.Client{Account: "a", Token: "t", HTTP: &http.Client{Transport: hang}}
+		c := &clef.Client{AI: workersai.Client{Account: "a", Token: "t", HTTP: &http.Client{Transport: hang}}}
 		start := time.Now()
 		_, err := c.Judge(context.Background(), request)
 		if !errors.Is(err, clef.ErrUnavailable) {
@@ -101,9 +102,9 @@ func TestClientTimeout(t *testing.T) {
 func TestClientCanceled(t *testing.T) {
 	ctx, cancel := context.WithCancel(t.Context())
 	cancel()
-	c := &clef.Client{Account: "a", Token: "t", HTTP: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
+	c := &clef.Client{AI: workersai.Client{Account: "a", Token: "t", HTTP: &http.Client{Transport: roundTrip(func(r *http.Request) (*http.Response, error) {
 		return nil, r.Context().Err()
-	})}}
+	})}}}
 	if _, err := c.Judge(ctx, request); !errors.Is(err, context.Canceled) {
 		t.Errorf("Judge error = %v, want context.Canceled", err)
 	}
@@ -128,10 +129,10 @@ func TestCheckRequest(t *testing.T) {
 		}
 	}
 	// The client does not send an invalid request.
-	c := &clef.Client{HTTP: &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
+	c := &clef.Client{AI: workersai.Client{HTTP: &http.Client{Transport: roundTrip(func(*http.Request) (*http.Response, error) {
 		t.Error("invalid request was sent")
 		return nil, errors.New("unreachable")
-	})}}
+	})}}}
 	if _, err := c.Judge(t.Context(), bad[0]); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("Judge(invalid) = %v, want ErrSchema", err)
 	}

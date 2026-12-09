@@ -18,11 +18,22 @@ import (
 // DefaultBaseURL is the Cloudflare API root.
 const DefaultBaseURL = "https://api.cloudflare.com/client/v4"
 
+// Client runs models on one Cloudflare account.
+type Client struct {
+	// Account is the Cloudflare account id; Token is an API token allowed to
+	// run Workers AI.
+	Account, Token string
+	// BaseURL defaults to DefaultBaseURL.
+	BaseURL string
+	// HTTP defaults to http.DefaultClient.
+	HTTP *http.Client
+}
+
 // Run posts body to model and returns the "result" member of the response
-// envelope ({"result":…,"success":true}). base "" means DefaultBaseURL and a
-// nil client http.DefaultClient. The call is bounded by timeout as well as
-// ctx.
-func Run(ctx context.Context, client *http.Client, base, account, token, model string, body []byte, timeout time.Duration) ([]byte, error) {
+// envelope ({"result":…,"success":true}). The call is bounded by timeout as
+// well as ctx.
+func (c Client) Run(ctx context.Context, model string, body []byte, timeout time.Duration) ([]byte, error) {
+	client, base := c.HTTP, c.BaseURL
 	if client == nil {
 		client = http.DefaultClient
 	}
@@ -31,12 +42,12 @@ func Run(ctx context.Context, client *http.Client, base, account, token, model s
 	}
 	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
-	endpoint := base + "/accounts/" + url.PathEscape(account) + "/ai/run/" + model
+	endpoint := base + "/accounts/" + url.PathEscape(c.Account) + "/ai/run/" + model
 	r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
 	if err != nil {
 		return nil, err
 	}
-	r.Header.Set("Authorization", "Bearer "+token)
+	r.Header.Set("Authorization", "Bearer "+c.Token)
 	r.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(r)
 	if err != nil {

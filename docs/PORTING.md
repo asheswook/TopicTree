@@ -27,7 +27,7 @@ internal/tree         pure: types (schema.ts), Snapshot methods (Node, Live, Chi
                       candidates, clustering, RRF, selection, ApplyOps/Validate (core.ts),
                       Forget (forget.ts), the wire schema, ids (NewUUID, CheckIDs, NameUUID)  → jsstr, tree/bm25
 internal/deliver      deliver.ts                                                              → tree, bm25, jsstr
-internal/workersai    Workers AI REST call (POST …/ai/run/{model}) and its envelope              (no deps)
+internal/workersai    workersai.Client: Run(ctx, model, body, timeout) on …/ai/run/{model} (no deps)
 internal/clef         Clef: request body (clefBody), request/answer validation (ai.ts rawClef), the judge
                       client (`Client.Judge`, 8 s timeout, measures ms)                       → workersai, tree, jsstr
 internal/embed        bge-m3 (encodeContext validation: count, 1024 finite)                   → workersai, tree

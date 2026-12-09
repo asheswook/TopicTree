@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/asheswook/topictree/internal/embed"
+	"github.com/asheswook/topictree/internal/workersai"
 )
 
 func vector(x float64) []float64 {
@@ -32,7 +33,7 @@ func TestEmbed(t *testing.T) {
 		_, _ = w.Write(out)
 	}))
 	defer srv.Close()
-	c := &embed.Client{Account: "acct", Token: "tok", BaseURL: srv.URL, HTTP: srv.Client()}
+	c := &embed.Client{AI: workersai.Client{Account: "acct", Token: "tok", BaseURL: srv.URL, HTTP: srv.Client()}}
 	got, err := c.Embed(t.Context(), []string{"가", "<b>"})
 	if err != nil {
 		t.Fatalf("Embed: %v", err)
@@ -70,7 +71,7 @@ func TestEmbedFailure(t *testing.T) {
 		w.WriteHeader(http.StatusServiceUnavailable)
 	}))
 	defer srv.Close()
-	c := &embed.Client{BaseURL: srv.URL, HTTP: srv.Client()}
+	c := &embed.Client{AI: workersai.Client{BaseURL: srv.URL, HTTP: srv.Client()}}
 	if _, err := c.Embed(t.Context(), []string{"x"}); !errors.Is(err, embed.ErrUnavailable) {
 		t.Errorf("Embed error = %v, want ErrUnavailable", err)
 	}

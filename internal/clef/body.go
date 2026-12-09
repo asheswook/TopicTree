@@ -1,5 +1,6 @@
 // Package clef is the Clef classifier: its request body (core.ts clefBody),
-// validation of its raw answer (ai.ts rawClef) and a Workers AI REST client.
+// validation of its raw answer (ai.ts rawClef) and the judge client, which runs
+// it through a workersai.Client.
 package clef
 
 import (
