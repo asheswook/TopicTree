@@ -49,7 +49,8 @@ type Embedder interface {
 	Embed(ctx context.Context, texts []string) ([][]float64, error)
 }
 
-// Worker grows one workspace's tree. Set the fields, then call Run once.
+// Worker grows one workspace's tree. Set the fields, then call Run. Run may
+// be called again after it returned, but not concurrently with itself.
 // Reference may be called concurrently with Run.
 type Worker struct {
 	Store     Store
@@ -133,20 +134,31 @@ func (w *Worker) Run(ctx context.Context) error {
 // zero after growing an exchange, IdlePoll when the queue had nothing to run,
 // FailurePause after a failed growth, Tick while Busy or when claiming failed.
 func (w *Worker) Step(ctx context.Context) time.Duration {
+	wait, _ := w.step(ctx)
+	return wait
+}
+
+// step is Step that also reports whether the claim found nothing to run.
+func (w *Worker) step(ctx context.Context) (wait time.Duration, idle bool) {
 	w.cache().Warm(ctx)
 	if w.Busy != nil && w.Busy() {
-		return orDefault(w.Tick, Tick)
+		return orDefault(w.Tick, Tick), false
 	}
 	item, ok, err := w.Store.ClaimNext(ctx, w.Workspace)
 	if err != nil {
 		if ctx.Err() == nil {
 			w.log().Warn("knowledge_tree.tick_failed", "error", jsstr.Slice(err.Error(), 0, 200))
 		}
-		return orDefault(w.Tick, Tick)
+		return orDefault(w.Tick, Tick), false
 	}
 	if !ok {
-		return orDefault(w.IdlePoll, IdlePoll)
+		return orDefault(w.IdlePoll, IdlePoll), true
 	}
+	return w.run(ctx, item), false
+}
+
+// run grows one claimed item and finishes or fails it.
+func (w *Worker) run(ctx context.Context, item tree.QueueItem) time.Duration {
 	started := time.Now()
 	result, err := w.grow(ctx, item)
 	if err == nil {
@@ -155,6 +167,7 @@ func (w *Worker) Step(ctx context.Context) time.Duration {
 	}
 	if err != nil {
 		if ctx.Err() != nil {
+			w.release(ctx, item)
 			return 0
 		}
 		reason := jsstr.Slice(err.Error(), 0, 300)
@@ -170,6 +183,28 @@ func (w *Worker) Step(ctx context.Context) time.Duration {
 	w.log().Info("knowledge_tree.grown", "duration_ms", time.Since(started).Milliseconds(),
 		"node", result.Node, "created", result.Created, "noise", result.Noise, "llm", result.LLM)
 	return 0
+}
+
+// releaseTimeout bounds giving a claim back after Run was cancelled.
+const releaseTimeout = 2 * time.Second
+
+// releaser is implemented by stores that can give a claim back.
+type releaser interface {
+	Release(ctx context.Context, workspace, userMessage, claim string) error
+}
+
+// release gives back a claim whose growth was cut short by ctx, so the item
+// is retried after Release's 60 s instead of after the 10 min lease. Not
+// upstream: the daemon kept the lease.
+func (w *Worker) release(ctx context.Context, item tree.QueueItem) {
+	r, ok := w.Store.(releaser)
+	if !ok {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
+	defer cancel()
+	// Best effort: a claim that cannot be released expires with its lease.
+	_ = r.Release(ctx, w.Workspace, item.UserMessageID, item.ClaimID)
 }
 
 // grow grows one exchange, re-reading the tree and retrying once when another

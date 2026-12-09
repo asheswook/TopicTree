@@ -171,6 +171,150 @@ func (s *Store) PutMessage(ctx context.Context, workspace string, m tree.Message
 	return wrap(ctx, "put message", err)
 }
 
+// PutExchange stores a finished turn and queues it for growth in one
+// transaction: the workspace row is created if needed, the user message gets
+// the workspace's next sequence (max+1, starting at 1) and the assistant
+// messages the ones after it, each answering the user message explicitly.
+// Missing message ids are assigned. Storing an exchange whose user message
+// already exists in the conversation writes nothing and reports Created
+// false (a retried request). A message id used by a different message fails
+// with tree.ErrInvalidSource; bad ids or texts with tree.ErrSchema.
+func (s *Store) PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (tree.StoredExchange, error) {
+	x, err := tree.CheckExchange(workspace, x)
+	if err != nil {
+		return tree.StoredExchange{}, err
+	}
+	var out tree.StoredExchange
+	err = s.write(ctx, func(tx *sql.Tx, now int64) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id) VALUES(?) ON CONFLICT DO NOTHING`, workspace); err != nil {
+			return err
+		}
+		ids := tree.ExchangeIDs(x)
+		type row struct {
+			id, conversation, role string
+			sequence               int
+			responseTo             *string
+		}
+		existing, err := collect(ctx, tx, func(r *sql.Rows) (m row, err error) {
+			err = r.Scan(&m.id, &m.conversation, &m.role, &m.sequence, &m.responseTo)
+			return m, err
+		}, `SELECT id,conversation_id,role,sequence,response_to_message_id FROM messages WHERE workspace_id=? AND id IN (SELECT value FROM json_each(?))`, workspace, jsonIDs(ids))
+		if err != nil {
+			return err
+		}
+		// A retry finds its own user message, and maybe its answers; any other
+		// use of the ids is a conflict.
+		retry := -1
+		for i, m := range existing {
+			if m.id == x.User.ID && m.role == tree.RoleUser && m.conversation == x.ConversationID {
+				retry = i
+			}
+		}
+		for _, m := range existing {
+			ok := retry >= 0 // the user message itself, or one of its answers
+			if m.id != x.User.ID {
+				ok = ok && m.role == tree.RoleAssistant && m.responseTo != nil && *m.responseTo == x.User.ID
+			}
+			if !ok {
+				return fmt.Errorf("%w: message id %s is already used", tree.ErrInvalidSource, m.id)
+			}
+		}
+		out.UserMessageID, out.AssistantMessageIDs = x.User.ID, ids[1:]
+		if retry >= 0 {
+			out.Sequence = existing[retry].sequence
+			var state string
+			err := tx.QueryRowContext(ctx, `SELECT state FROM knowledge_tree_queue WHERE workspace_id=? AND user_message_id=?`, workspace, x.User.ID).Scan(&state)
+			if err != nil && !errors.Is(err, sql.ErrNoRows) {
+				return err
+			}
+			out.Queued = state == tree.QueuePending || state == tree.QueueClaimed
+			return nil
+		}
+		// BEGIN IMMEDIATE holds the database's write lock, so no other writer
+		// can take the same sequence.
+		var last int
+		if err := tx.QueryRowContext(ctx, `SELECT coalesce(max(sequence),0) FROM messages WHERE workspace_id=?`, workspace).Scan(&last); err != nil {
+			return err
+		}
+		out.Sequence, out.Created, out.Queued = last+1, true, true
+		for _, m := range tree.ExchangeMessages(x, last+1) {
+			content, err := tree.TextColumn(m.Content)
+			if err != nil {
+				return fmt.Errorf("%w: %v", tree.ErrSchema, err)
+			}
+			if _, err := tx.ExecContext(ctx, `INSERT INTO messages(workspace_id,id,conversation_id,role,sequence,content,retention_allowed,response_to_message_id) VALUES(?,?,?,?,?,?,?,?)`,
+				workspace, m.ID, m.ConversationID, m.Role, m.Sequence, content, boolInt(m.RetentionAllowed), m.ResponseTo); err != nil {
+				return err
+			}
+		}
+		_, err = tx.ExecContext(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence,retry_at,created_at,updated_at) VALUES(?1,?2,?3,?4,?5,?5,?5)`,
+			workspace, x.User.ID, x.ConversationID, last+1, now)
+		return err
+	})
+	if err != nil {
+		return tree.StoredExchange{}, wrap(ctx, "put exchange", err)
+	}
+	return out, nil
+}
+
+// QueuedWorkspaces lists the workspaces that have pending or claimed queue
+// items, by id.
+func (s *Store) QueuedWorkspaces(ctx context.Context) ([]string, error) {
+	var out []string
+	err := s.read(ctx, func(tx *sql.Tx) error {
+		var err error
+		out, err = collect(ctx, tx, scanString, `SELECT DISTINCT workspace_id FROM knowledge_tree_queue WHERE state IN ('pending','claimed') ORDER BY workspace_id`)
+		return err
+	})
+	if err != nil {
+		return nil, wrap(ctx, "queued workspaces", err)
+	}
+	return out, nil
+}
+
+// ReadMemo returns the workspace's growth memo; an empty map when none was
+// saved.
+func (s *Store) ReadMemo(ctx context.Context, workspace string) (map[string]int, error) {
+	if err := tree.CheckIDs(workspace); err != nil {
+		return nil, err
+	}
+	memo := map[string]int{}
+	var raw string
+	err := s.db.QueryRowContext(ctx, `SELECT memo FROM knowledge_tree_memo WHERE workspace_id=?`, workspace).Scan(&raw)
+	if errors.Is(err, sql.ErrNoRows) {
+		return memo, nil
+	}
+	if err == nil {
+		err = decodeJSON(raw, &memo)
+	}
+	if err != nil {
+		return nil, wrap(ctx, "read memo", err)
+	}
+	return memo, nil
+}
+
+// SaveMemo replaces the workspace's growth memo.
+func (s *Store) SaveMemo(ctx context.Context, workspace string, memo map[string]int) error {
+	if err := tree.CheckIDs(workspace); err != nil {
+		return err
+	}
+	if memo == nil {
+		memo = map[string]int{}
+	}
+	raw, err := tree.JSONColumn(memo)
+	if err != nil {
+		return fmt.Errorf("%w: %v", tree.ErrSchema, err)
+	}
+	err = s.write(ctx, func(tx *sql.Tx, now int64) error {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id) VALUES(?) ON CONFLICT DO NOTHING`, workspace); err != nil {
+			return err
+		}
+		_, err := tx.ExecContext(ctx, `INSERT INTO knowledge_tree_memo(workspace_id,memo,updated_at) VALUES(?,?,?) ON CONFLICT(workspace_id) DO UPDATE SET memo=excluded.memo,updated_at=excluded.updated_at`, workspace, raw, now)
+		return err
+	})
+	return wrap(ctx, "save memo", err)
+}
+
 // ---------- snapshot ----------
 
 // ReadSnapshot reads the whole tree of a workspace.

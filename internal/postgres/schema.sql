@@ -22,6 +22,15 @@ CREATE TABLE IF NOT EXISTS messages (
  UNIQUE(workspace_id,conversation_id,id)
 );
 CREATE INDEX IF NOT EXISTS messages_conversation ON messages(workspace_id,conversation_id,sequence);
+-- PutExchange assigns max(sequence)+1 per workspace.
+CREATE INDEX IF NOT EXISTS messages_sequence ON messages(workspace_id,sequence);
+
+-- The growth memo per workspace (upstream: the daemon's SQLite).
+CREATE TABLE IF NOT EXISTS knowledge_tree_memo (
+ workspace_id uuid PRIMARY KEY REFERENCES workspaces(id),
+ memo jsonb NOT NULL CHECK(jsonb_typeof(memo)='object'),
+ updated_at timestamptz NOT NULL DEFAULT now()
+);
 
 -- From here on: 064_knowledge_tree.sql with IF NOT EXISTS / OR REPLACE and
 -- without the assistant. schema prefix.

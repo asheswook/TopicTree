@@ -1,0 +1,244 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"golang.org/x/sync/errgroup"
+
+	"knowledgetree/internal/clef"
+	"knowledgetree/internal/embed"
+	"knowledgetree/internal/fncall"
+	"knowledgetree/internal/llm"
+	"knowledgetree/internal/postgres"
+	"knowledgetree/internal/retrieval"
+	"knowledgetree/internal/server"
+	"knowledgetree/internal/sqlite"
+	"knowledgetree/internal/tree"
+	"knowledgetree/internal/worker"
+)
+
+// models are the model clients serve wires into the workers. Growth nil
+// means growth is disabled (recall only).
+type models struct {
+	Embedder  worker.Embedder
+	Judge     retrieval.Judge
+	Growth    fncall.Model
+	Auxiliary *retrieval.Auxiliary
+	// Notes are printed at startup, one line each.
+	Notes []string
+}
+
+// modelTimeout bounds one growth model call; the provider clients have no
+// timeout of their own.
+const modelTimeout = 5 * time.Minute
+
+// newModels builds the model clients from the configuration.
+func newModels(c config) (models, error) {
+	var m models
+	cf := c.CFAccount != "" && c.CFToken != ""
+	if cf {
+		m.Embedder = &embed.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}
+	} else {
+		m.Embedder = noEmbedder{}
+		m.Notes = append(m.Notes, "no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off")
+	}
+	switch {
+	case c.Judge == "clef" && cf:
+		m.Judge = &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeoutMS * time.Millisecond}}
+	default:
+		m.Judge = noJudge{}
+	}
+	if c.LLM == "" {
+		m.Notes = append(m.Notes, "no growth model (--llm): recall only, exchanges are stored and queued but not grown")
+		return m, nil
+	}
+	if !cf {
+		m.Notes = append(m.Notes, "growth is off: it needs bge-m3 embeddings (--cf-account, --cf-token)")
+		return m, nil
+	}
+	client := &http.Client{Timeout: modelTimeout}
+	aux := llm.Auxiliary(c.LLMModel, llm.AuxOptions{})
+	if c.AuxModel != "" {
+		aux.Model = c.AuxModel
+	}
+	auxClient := &http.Client{Timeout: aux.Timeout + 5*time.Second}
+	switch c.LLM {
+	case "openai":
+		m.Growth = &llm.OpenAI{APIKey: c.LLMKey, Model: c.LLMModel, Effort: c.LLMEffort, BaseURL: c.LLMBaseURL, HTTP: client}
+		m.Auxiliary = &retrieval.Auxiliary{Model: &llm.OpenAI{APIKey: c.LLMKey, Model: aux.Model, Effort: aux.Effort, BaseURL: c.LLMBaseURL, HTTP: auxClient}, Timeout: aux.Timeout}
+	case "anthropic":
+		m.Growth = &llm.Anthropic{APIKey: c.LLMKey, Model: c.LLMModel, BaseURL: c.LLMBaseURL, HTTP: client}
+		m.Auxiliary = &retrieval.Auxiliary{Model: &llm.Anthropic{APIKey: c.LLMKey, Model: aux.Model, BaseURL: c.LLMBaseURL, HTTP: auxClient}, Timeout: aux.Timeout}
+	}
+	m.Notes = append(m.Notes, fmt.Sprintf("growth: %s %s; recall auxiliary: %s", c.LLM, c.LLMModel, aux.Model))
+	return m, nil
+}
+
+// errNoEmbedder makes dense search fall through to keyword ranking.
+var errNoEmbedder = fmt.Errorf("%w: no Workers AI credentials", embed.ErrUnavailable)
+
+type noEmbedder struct{}
+
+func (noEmbedder) Embed(context.Context, []string) ([][]float64, error) { return nil, errNoEmbedder }
+
+// noJudge is judge "none": recall decides by the auxiliary model, then RRF.
+type noJudge struct{}
+
+func (noJudge) Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
+	return tree.ClefRaw{}, errors.New("judge: none")
+}
+
+// store is what serve needs from a store: the server's and the supervisor's
+// method sets.
+type store interface {
+	server.Store
+	worker.QueueStore
+}
+
+// openStore opens the database named by dsn. The caller bounds closeStore.
+//
+//nolint:ireturn // picks sqlite or postgres from the DSN at run time
+func openStore(ctx context.Context, dsn string) (s store, closeStore func(), err error) {
+	switch {
+	case strings.HasPrefix(dsn, "sqlite://"):
+		path := strings.TrimPrefix(dsn, "sqlite://")
+		if path == "" {
+			return nil, nil, errors.New("--db sqlite:// needs a path")
+		}
+		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+			return nil, nil, err
+		}
+		st, err := sqlite.Open(ctx, path)
+		if err != nil {
+			return nil, nil, err
+		}
+		// A committed SQLite transaction is durable; Close only releases the file.
+		return st, func() { _ = st.Close() }, nil
+	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
+		st, err := postgres.Open(ctx, dsn)
+		if err != nil {
+			return nil, nil, err
+		}
+		return st, st.Close, nil
+	}
+	return nil, nil, fmt.Errorf("--db %q: want sqlite:///path or postgres://", dsn)
+}
+
+// serve runs the API and the growth workers until ctx ends, then shuts down
+// within cfg.ShutdownTimeout (invariant 6): the listener closes and the
+// workers are cancelled (their claims released), requests in flight get what
+// is left of the timeout, then the store is closed. Whatever has not
+// finished at the deadline is abandoned: requests are cancelled and their
+// connections closed, and serve returns without waiting for the store to
+// close (committed transactions are durable on both stores; a growth step cut
+// short is retried from the queue).
+func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) error {
+	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	st, closeStore, err := openStore(ctx, cfg.DB)
+	if err != nil {
+		return err
+	}
+	srv := &server.Server{Store: st, Token: cfg.Token, MaxBody: cfg.MaxBody, Growth: m.Growth != nil, Log: log}
+	workers := &worker.Supervisor{
+		Store: st,
+		Log:   log,
+		New: func(workspace string) *worker.Worker {
+			return &worker.Worker{Store: st, Embedder: m.Embedder, Model: m.Growth, Judge: m.Judge, Auxiliary: m.Auxiliary, Busy: srv.Busy, Log: log.With("workspace", workspace)}
+		},
+	}
+	srv.Workers = workers
+
+	ln, err := net.Listen("tcp", cfg.Addr)
+	if err != nil {
+		closeStore()
+		return err
+	}
+	for _, note := range m.Notes {
+		fmt.Fprintln(stdout, "kt:", note)
+	}
+	fmt.Fprintf(stdout, "kt: serving on http://%s (db %s)\n", ln.Addr(), redact(cfg.DB))
+
+	// Requests are not cancelled by the signal itself: Shutdown lets them
+	// finish until its deadline.
+	baseCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelRequests()
+	hs := &http.Server{
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 10 * time.Second,
+		ReadTimeout:       time.Minute,
+		WriteTimeout:      5 * time.Minute,
+		IdleTimeout:       2 * time.Minute,
+		BaseContext:       func(net.Listener) context.Context { return baseCtx },
+		ErrorLog:          slog.NewLogLogger(log.Handler(), slog.LevelWarn),
+	}
+
+	g, gctx := errgroup.WithContext(ctx)
+	if m.Growth != nil {
+		g.Go(func() error { return workers.Run(gctx) })
+	}
+	g.Go(func() error {
+		if err := hs.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
+			return err
+		}
+		return nil
+	})
+	done := make(chan error, 1)
+	go func() { done <- g.Wait() }()
+
+	select {
+	case err := <-done:
+		// The listener failed before any signal; the workers have stopped.
+		closeStore()
+		return err
+	case <-ctx.Done():
+	}
+	log.Info("kt.shutdown", "timeout", cfg.ShutdownTimeout)
+	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
+	defer cancel()
+	if err := hs.Shutdown(shutdownCtx); err != nil {
+		log.Warn("kt.shutdown_timeout", "abandoned", "requests", "error", err.Error())
+		cancelRequests()
+		_ = hs.Close() // past the deadline: close what is left, nothing to report
+	}
+	select {
+	case err = <-done:
+	case <-shutdownCtx.Done():
+		log.Warn("kt.shutdown_timeout", "abandoned", "workers or requests")
+		return nil
+	}
+	closed := make(chan struct{})
+	go func() {
+		closeStore()
+		close(closed)
+	}()
+	select {
+	case <-closed:
+	case <-shutdownCtx.Done():
+		log.Warn("kt.shutdown_timeout", "abandoned", "store close")
+	}
+	return err
+}
+
+// redact hides a password in a database URL.
+func redact(dsn string) string {
+	at := strings.LastIndex(dsn, "@")
+	scheme := strings.Index(dsn, "://")
+	if at < 0 || scheme < 0 {
+		return dsn
+	}
+	user := dsn[scheme+3 : at]
+	if name, _, ok := strings.Cut(user, ":"); ok {
+		return dsn[:scheme+3] + name + ":***" + dsn[at:]
+	}
+	return dsn
+}

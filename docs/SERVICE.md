@@ -1,0 +1,139 @@
+# Service (phase 4)
+
+This phase builds the resident process that runs a knowledge tree for coding agents. Upstream ran the same logic inside a control service and a daemon. Here one binary does both jobs.
+
+## Process model
+
+- One binary, `cmd/kt`, with subcommands:
+  - `kt serve`: the HTTP API plus the growth worker(s). It runs as a system service (launchd or systemd; examples in `deploy/`) or on a homelab host.
+  - `kt version`.
+  - Later phases add the agent adapters, such as `kt hook claude user-prompt-submit`.
+- `main` only installs the signal context and calls `run(ctx, args, stdin, stdout, stderr) error`, which the tests call in-process.
+- Storage is chosen by flag or env:
+  - `--db sqlite:///path/kt.db` (default `sqlite://$XDG_DATA_HOME/kt/kt.db`, i.e. `~/.local/share/kt/kt.db`; the directory is created)
+  - `--db postgres://...` (needs pgvector)
+- Configuration. Flags are parsed first (so `-h` and flag errors never depend on a config file). Every flag that was not given is then looked up as `KT_<FLAG>` in the environment (`-llm-model` → `KT_LLM_MODEL`), then in the config file, then left at its default. The config file is a JSON object keyed by flag name (`deploy/config.example.json`). It is read from `--config`, `$KT_CONFIG` or `$XDG_CONFIG_HOME/kt/config.json`. A missing default file is fine; a named one that is missing is an error.
+
+  | Flag | Default | Meaning |
+  |---|---|---|
+  | `-addr` | `127.0.0.1:7477` | listen address |
+  | `-db` | see above | store |
+  | `-token` | (required) | bearer token for `/v1` |
+  | `-shutdown-timeout` | `10s` | bound on shutdown after SIGINT/SIGTERM |
+  | `-max-body` | `1048576` | request body limit (bytes) |
+  | `-log-level` | `info` | slog level (logs go to stderr) |
+  | `-cf-account`, `-cf-token` | `$CLOUDFLARE_ACCOUNT_ID`, `$CLOUDFLARE_API_TOKEN` | Workers AI (Clef, bge-m3) |
+  | `-judge` | `clef` | `clef` or `none` (none: aux model, then RRF top 3) |
+  | `-llm` | (none) | growth provider `openai` or `anthropic` |
+  | `-llm-model`, `-llm-key`, `-llm-effort`, `-llm-base-url` | | growth model; the key defaults to `$OPENAI_API_KEY` / `$ANTHROPIC_API_KEY` |
+  | `-aux-model` | `llm.Auxiliary(llm-model)` | recall auxiliary model of the same provider |
+
+- Degraded modes, each printed on stdout at startup:
+  - No Workers AI credentials: no dense search (keyword BM25 only) and no Clef; growth is off as well, because growth needs embeddings.
+  - No `-llm`: recall only. Exchanges are still stored and queued, so a later start with a model grows them in order.
+- `serve` follows guide concurrency shape 2. Inside `run`:
+  - `http.Server.Serve` and the worker supervisor (`worker.Supervisor.Run`) run under an errgroup. The supervisor starts one drain goroutine per workspace with open queue items (found at start, then every 30 s poll, and at once when an exchange or a requeue wakes it). A drain runs that workspace's `worker.Worker` step by step and ends when a claim finds nothing runnable. Every drain is awaited by `Supervisor.Run`.
+  - On SIGINT or SIGTERM: the listener closes, the workers are cancelled (a growth step cut short releases its claim, so the item is retried in 60 s instead of after the 10 min lease), `Shutdown` lets requests in flight run until the timeout, and then the store is closed. The whole sequence shares one deadline (`-shutdown-timeout`). Past it, requests are cancelled and their connections closed, and `run` returns without waiting further (invariant 6). Nothing committed is lost; an interrupted growth step is retried from the queue.
+- Growth yields to question time (upstream `busy()`). The server counts recall requests in flight, and every worker's `Busy` reads that count, so no worker claims while any recall runs. A claim already in progress finishes.
+- The growth memo is persisted per workspace in the store (`knowledge_tree_memo`, `ReadMemo`/`SaveMemo`).
+
+## Identity
+
+- A **workspace** is the unit of memory. Clients pass one (a UUID) in every request. Typical choices are one per user, or one per user and project. It is created on first use.
+- A **conversation** is an agent session, for example a Claude Code `session_id` mapped to a UUID. Message ids are UUIDs that the client generates or the server assigns. Ids are stored lowercase. Sequence numbers are assigned by the server per workspace, starting at 1: the user message gets max+1 and its assistant messages the following numbers. They are monotonic and given out atomically when the exchange is stored. SQLite gets this from its single writer; Postgres from a per-workspace advisory lock.
+
+## HTTP API (JSON, under `/v1`)
+
+Authentication is a bearer token from config. A single token is enough for now. The server binds to `127.0.0.1` by default. Request bodies must be one JSON object with no unknown fields.
+
+| Method and path | Body / result | Upstream equivalent |
+|---|---|---|
+| `POST /v1/workspaces/{ws}/recall` | `{query, conversation_id, message_id?, max_bytes?}` returns `{text, timing}` or `{text:null}`. `message_id` (the turn being answered) is echoed in the packet; one is generated if absent | `KnowledgeTree.reference` → `retrieveTree` |
+| `POST /v1/workspaces/{ws}/exchanges` | `{conversation_id, user:{id?, text}, assistant:[{id?, text}], retention_allowed?}` (retention defaults to true) stores the messages and enqueues the user message in one transaction. Returns `201 {user_message_id, assistant_message_ids, sequence, queued, created:true}`. Repeating a stored exchange (same user id and conversation) returns `200` with `created:false` and writes nothing. | the daemon outbox `delivered` plus `enqueue` |
+| `POST /v1/workspaces/{ws}/forget` | `{user_message_ids:[...]}` returns `{touched, removed}` | `forget` |
+| `GET /v1/workspaces/{ws}/status` | `{queue:{pending,claimed,done,parked}, nodes, links, growth}` | `queueStatus` |
+| `POST /v1/workspaces/{ws}/requeue` | requeue parked items; returns `{requeued}` | `requeueParked` |
+| `GET /v1/workspaces/{ws}/nodes` | `{nodes:[{id,parent_id,kind,title,aliases,status,depth,revision,facts,owners}]}` for live nodes | snapshot |
+| `GET /v1/workspaces/{ws}/nodes/{id}` | `{node, children, links}` (404 if unknown) | snapshot |
+| `GET /healthz` | `{ok:true}`; no token needed | |
+
+Error mapping is one switch at the HTTP edge (`server.fail`). Errors carry a body of `{error}`:
+
+| Error | Status |
+|---|---|
+| missing or wrong token | 401 |
+| `ErrSchema`, malformed JSON, unknown fields, validation | 400 |
+| body over `-max-body` | 413 |
+| unknown node | 404 |
+| `ErrInvalidSource` (for example a message id reused by another message), `ErrInvalidEvidence`, `ErrInvalidOperation`, `ErrStaleRevision`, `ErrStaleClaim` | 409 |
+| judge or embedding unavailable | 503 |
+| ctx cancelled (client gone) | nothing written |
+| anything else | 500, logged |
+
+Recall itself never returns 503: retrieval failures that are not cancellation give `{text:null}`, as below.
+
+## Running it
+
+```sh
+go build -o kt ./cmd/kt
+export KT_TOKEN=$(openssl rand -hex 32)
+./kt serve --db sqlite:///tmp/kt.db
+# kt: no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off
+# kt: no growth model (--llm): recall only, exchanges are stored and queued but not grown
+# kt: serving on http://127.0.0.1:7477 (db sqlite:///tmp/kt.db)
+```
+
+With models:
+
+```sh
+CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... ANTHROPIC_API_KEY=... \
+  ./kt serve --db sqlite:///tmp/kt.db --llm anthropic --llm-model claude-sonnet-5
+```
+
+Requests:
+
+```sh
+WS=00000000-0000-4000-8000-000000000009
+CONV=00000000-0000-4000-8000-000000000001
+H="Authorization: Bearer $KT_TOKEN"
+URL=http://127.0.0.1:7477/v1/workspaces/$WS
+
+curl -sH "$H" $URL/exchanges -d '{"conversation_id":"'$CONV'",
+  "user":{"text":"Kafka brokers need three replicas for durability"},
+  "assistant":[{"text":"Use min.insync.replicas=2 with three brokers."}]}'
+# {"user_message_id":"…","assistant_message_ids":["…"],"sequence":1,"queued":true,"created":true}
+
+curl -sH "$H" $URL/status
+# {"queue":{"pending":0,"claimed":0,"done":1,"parked":0},"nodes":1,"links":0,"growth":true}
+
+curl -sH "$H" $URL/recall -d '{"query":"how many kafka replicas?","conversation_id":"'$CONV'"}'
+# {"text":"…knowledge_tree_reference…","timing":{"decided_by":"clef",…}}
+
+curl -sH "$H" $URL/nodes
+curl -sH "$H" $URL/forget -d '{"user_message_ids":["<user_message_id>"]}'
+curl -sH "$H" -X POST $URL/requeue
+```
+
+Service examples (not installed): `deploy/dev.kt.serve.plist` (launchd) and `deploy/kt.service` (systemd). Each keeps its stop timeout above `-shutdown-timeout`.
+
+## Code
+
+- `cmd/kt`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
+- `internal/server`: routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, and the recall busy counter. Handlers call the store and the workers directly; there is no service layer.
+- `internal/worker`: `Supervisor` (per-workspace drains, `Wake`, memo through the store) next to `Worker`.
+- Stores (both, same contract in `internal/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`. Node listing reads `ReadSnapshot`.
+
+## Behaviour carried over from upstream
+
+- Recall returns no text when the tree is empty, or when retrieval fails for a non-cancellation reason. Upstream fell back to the old path; this product returns nothing and logs once.
+- The auxiliary model for recall follows `llm.Auxiliary`, the same family as the configured growth model.
+- The growth worker claims workspace-wide, works through items one at a time in sequence order, and persists its memo through the store.
+
+## Differences from upstream added in this phase
+
+- A growth step cut short by shutdown releases its claim (`Release`: retried after 60 s, attempt not counted). Upstream's daemon kept the lease until it expired.
+- Workers are started per workspace on demand instead of one daemon tick loop. Each workspace still claims strictly in sequence order.
+
+## Out of scope for phase 4
+
+The following come later: agent hooks and plugins, MCP, the Jev judge, multi-user auth, a web UI, TLS (bind to localhost or put a proxy in front), and metrics.

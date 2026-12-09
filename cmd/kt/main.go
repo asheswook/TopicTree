@@ -1,0 +1,86 @@
+// Command kt runs a knowledge tree for coding agents.
+//
+//	kt serve [flags]   the HTTP API plus the growth workers
+//	kt version         print the build version
+//
+// See docs/SERVICE.md.
+package main
+
+import (
+	"context"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"os/signal"
+	"runtime/debug"
+	"syscall"
+)
+
+func main() {
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
+	stop()
+	if err != nil {
+		fmt.Fprintln(os.Stderr, "kt:", err)
+		os.Exit(1)
+	}
+}
+
+const usage = `usage: kt <command> [flags]
+
+commands:
+  serve     run the HTTP API and the growth workers
+  version   print the build version
+
+Run "kt serve -h" for the serve flags.
+`
+
+// run is the whole program. ctx ends on SIGINT or SIGTERM.
+func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer) error {
+	return runWith(ctx, args, stdin, stdout, stderr, newModels)
+}
+
+// runWith is run with the function that builds the models from the
+// configuration, so tests can serve with scripted models.
+func runWith(ctx context.Context, args []string, _ io.Reader, stdout, stderr io.Writer, build func(config) (models, error)) error {
+	if len(args) == 0 {
+		fmt.Fprint(stderr, usage)
+		return errors.New("no command")
+	}
+	switch args[0] {
+	case "serve":
+		cfg, err := parseServe(args[1:], stderr, os.Getenv)
+		if errors.Is(err, flag.ErrHelp) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		m, err := build(cfg)
+		if err != nil {
+			return err
+		}
+		return serve(ctx, cfg, m, stdout, stderr)
+	case "version", "-version", "--version":
+		fmt.Fprintln(stdout, "kt", version())
+		return nil
+	case "help", "-h", "-help", "--help":
+		fmt.Fprint(stdout, usage)
+		return nil
+	}
+	fmt.Fprint(stderr, usage)
+	return fmt.Errorf("unknown command %q", args[0])
+}
+
+// version is the module version the binary was built from. A build from a
+// checkout (go build) has a pseudo-version naming the commit, with +dirty
+// for uncommitted changes.
+func version() string {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Version == "" {
+		return "(unknown)"
+	}
+	return info.Main.Version
+}

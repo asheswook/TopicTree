@@ -1,0 +1,187 @@
+package main
+
+import (
+	"encoding/json"
+	"errors"
+	"flag"
+	"fmt"
+	"io"
+	"io/fs"
+	"log/slog"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// config is kt serve's configuration. Every field is a flag; a flag that is
+// not given is taken from the environment (KT_ plus the flag name in upper
+// case with - as _), then from the config file (a JSON object keyed by flag
+// name), then from the default.
+type config struct {
+	Addr            string
+	DB              string
+	Token           string
+	ShutdownTimeout time.Duration
+	MaxBody         int64
+	LogLevel        slog.Level
+
+	// Workers AI (Clef and bge-m3).
+	CFAccount, CFToken string
+	// Judge is "clef" or "none".
+	Judge string
+
+	// LLM is the growth model's provider: "openai", "anthropic" or "" (no
+	// growth). LLMModel is its model id; the auxiliary model for recall is
+	// llm.Auxiliary(LLMModel) unless AuxModel overrides it.
+	LLM, LLMModel, LLMKey, LLMEffort, LLMBaseURL, AuxModel string
+}
+
+// fallbacks are other environment variables read when KT_<flag> is unset.
+var fallbacks = map[string][]string{
+	"cf-account": {"CLOUDFLARE_ACCOUNT_ID"},
+	"cf-token":   {"CLOUDFLARE_API_TOKEN"},
+}
+
+// parseServe parses kt serve's flags, then overlays the environment and the
+// config file on the flags that were not given. A missing config file is not
+// an error unless --config named it.
+func parseServe(args []string, stderr io.Writer, getenv func(string) string) (config, error) {
+	var c config
+	fs := flag.NewFlagSet("kt serve", flag.ContinueOnError)
+	fs.SetOutput(stderr)
+	configPath := fs.String("config", "", "config file (JSON object keyed by flag name; default $XDG_CONFIG_HOME/kt/config.json)")
+	fs.StringVar(&c.Addr, "addr", "127.0.0.1:7477", "listen address")
+	fs.StringVar(&c.DB, "db", "", "database: sqlite:///path/kt.db or postgres://... (default sqlite://$XDG_DATA_HOME/kt/kt.db)")
+	fs.StringVar(&c.Token, "token", "", "bearer token required on every /v1 request (required)")
+	fs.DurationVar(&c.ShutdownTimeout, "shutdown-timeout", 10*time.Second, "how long shutdown may take after SIGINT or SIGTERM")
+	fs.Int64Var(&c.MaxBody, "max-body", 1<<20, "request body limit in bytes")
+	fs.TextVar(&c.LogLevel, "log-level", slog.LevelInfo, "log level: debug, info, warn, error")
+	fs.StringVar(&c.CFAccount, "cf-account", "", "Cloudflare account id for Workers AI (Clef, bge-m3)")
+	fs.StringVar(&c.CFToken, "cf-token", "", "Cloudflare API token for Workers AI")
+	fs.StringVar(&c.Judge, "judge", "clef", "recall judge: clef or none (none: RRF top 3 only)")
+	fs.StringVar(&c.LLM, "llm", "", "growth model provider: openai or anthropic (empty: recall only, no growth)")
+	fs.StringVar(&c.LLMModel, "llm-model", "", "growth model id")
+	fs.StringVar(&c.LLMKey, "llm-key", "", "growth model API key (default $OPENAI_API_KEY or $ANTHROPIC_API_KEY)")
+	fs.StringVar(&c.LLMEffort, "llm-effort", "", "OpenAI reasoning effort for growth (empty: none)")
+	fs.StringVar(&c.LLMBaseURL, "llm-base-url", "", "provider API root (default the provider's)")
+	fs.StringVar(&c.AuxModel, "aux-model", "", "recall auxiliary model id (default chosen from --llm-model)")
+	if err := fs.Parse(args); err != nil {
+		return c, err
+	}
+	if fs.NArg() > 0 {
+		return c, fmt.Errorf("kt serve: unexpected argument %q", fs.Arg(0))
+	}
+	given := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
+
+	file, err := readConfig(*configPath, given["config"], getenv)
+	if err != nil {
+		return c, err
+	}
+	var overlayErr error
+	fs.VisitAll(func(f *flag.Flag) {
+		if given[f.Name] || f.Name == "config" || overlayErr != nil {
+			return
+		}
+		value, from, ok := lookup(f.Name, getenv, file)
+		if !ok {
+			return
+		}
+		if err := fs.Set(f.Name, value); err != nil {
+			overlayErr = fmt.Errorf("%s: %s: %v", from, f.Name, err)
+		}
+	})
+	if overlayErr != nil {
+		return c, overlayErr
+	}
+	if c.LLMKey == "" {
+		switch c.LLM {
+		case "openai":
+			c.LLMKey = getenv("OPENAI_API_KEY")
+		case "anthropic":
+			c.LLMKey = getenv("ANTHROPIC_API_KEY")
+		}
+	}
+	if c.DB == "" {
+		c.DB = "sqlite://" + filepath.Join(xdg(getenv, "XDG_DATA_HOME", ".local/share"), "kt", "kt.db")
+	}
+	return c, c.check()
+}
+
+// lookup finds a value for flag name outside the command line.
+func lookup(name string, getenv func(string) string, file map[string]string) (value, from string, ok bool) {
+	env := "KT_" + strings.ToUpper(strings.ReplaceAll(name, "-", "_"))
+	for _, k := range append([]string{env}, fallbacks[name]...) {
+		if v := getenv(k); v != "" {
+			return v, "$" + k, true
+		}
+	}
+	if v, ok := file[name]; ok {
+		return v, "config file", true
+	}
+	return "", "", false
+}
+
+// readConfig reads the config file as flag values. JSON strings, numbers
+// and booleans are accepted.
+func readConfig(path string, explicit bool, getenv func(string) string) (map[string]string, error) {
+	if path == "" {
+		path = getenv("KT_CONFIG")
+		explicit = path != ""
+	}
+	if path == "" {
+		path = filepath.Join(xdg(getenv, "XDG_CONFIG_HOME", ".config"), "kt", "config.json")
+	}
+	data, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) && !explicit {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("config: %w", err)
+	}
+	var raw map[string]any
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return nil, fmt.Errorf("config %s: %w", path, err)
+	}
+	out := make(map[string]string, len(raw))
+	for k, v := range raw {
+		switch v := v.(type) {
+		case string:
+			out[k] = v
+		case float64:
+			out[k] = strconv.FormatFloat(v, 'f', -1, 64)
+		case bool:
+			out[k] = strconv.FormatBool(v)
+		default:
+			return nil, fmt.Errorf("config %s: %s: want a string, number or boolean", path, k)
+		}
+	}
+	return out, nil
+}
+
+func xdg(getenv func(string) string, name, fallback string) string {
+	if v := getenv(name); v != "" {
+		return v
+	}
+	return filepath.Join(getenv("HOME"), fallback)
+}
+
+func (c config) check() error {
+	switch {
+	case c.Token == "":
+		return errors.New("kt serve: no bearer token: set --token, $KT_TOKEN or \"token\" in the config file")
+	case c.Judge != "clef" && c.Judge != "none":
+		return fmt.Errorf("kt serve: --judge %q: want clef or none", c.Judge)
+	case c.LLM != "" && c.LLM != "openai" && c.LLM != "anthropic":
+		return fmt.Errorf("kt serve: --llm %q: want openai or anthropic", c.LLM)
+	case c.LLM != "" && (c.LLMModel == "" || c.LLMKey == ""):
+		return fmt.Errorf("kt serve: --llm %s needs --llm-model and an API key", c.LLM)
+	case c.ShutdownTimeout <= 0:
+		return errors.New("kt serve: --shutdown-timeout must be positive")
+	case c.MaxBody <= 0:
+		return errors.New("kt serve: --max-body must be positive")
+	}
+	return nil
+}

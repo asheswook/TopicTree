@@ -1,0 +1,32 @@
+# Example systemd unit for kt serve (not installed). Install the binary as
+# /usr/local/bin/kt, then:
+#
+#   sudo cp deploy/kt.service /etc/systemd/system/kt.service
+#   sudo install -m 600 -o root /dev/null /etc/kt/env   # KT_TOKEN=..., keys
+#   sudo systemctl daemon-reload && sudo systemctl enable --now kt
+#
+# systemd sends SIGTERM on stop and waits TimeoutStopSec before SIGKILL; keep
+# it above kt's -shutdown-timeout.
+[Unit]
+Description=kt knowledge tree service
+After=network-online.target
+Wants=network-online.target
+# With Postgres on the same host:
+# After=postgresql.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=kt
+EnvironmentFile=/etc/kt/env
+ExecStart=/usr/local/bin/kt serve -db sqlite:///var/lib/kt/kt.db -addr 127.0.0.1:7477 -shutdown-timeout 10s
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

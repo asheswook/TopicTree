@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  Example launchd agent for kt serve (not installed). Copy to
+  ~/Library/LaunchAgents/dev.kt.serve.plist, replace USER and the paths, put
+  the token and keys in ~/.config/kt/config.json (mode 600), then:
+
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.kt.serve.plist
+    launchctl kickstart -k gui/$(id -u)/dev.kt.serve
+
+  launchd sends SIGTERM on stop and waits ExitTimeOut seconds before SIGKILL;
+  keep it above kt's -shutdown-timeout.
+-->
+<plist version="1.0">
+<dict>
+  <key>Label</key>
+  <string>dev.kt.serve</string>
+  <key>ProgramArguments</key>
+  <array>
+    <string>/Users/USER/go/bin/kt</string>
+    <string>serve</string>
+    <string>-db</string>
+    <string>sqlite:///Users/USER/.local/share/kt/kt.db</string>
+    <string>-shutdown-timeout</string>
+    <string>10s</string>
+  </array>
+  <key>EnvironmentVariables</key>
+  <dict>
+    <key>HOME</key>
+    <string>/Users/USER</string>
+  </dict>
+  <key>RunAtLoad</key>
+  <true/>
+  <key>KeepAlive</key>
+  <true/>
+  <key>ExitTimeOut</key>
+  <integer>20</integer>
+  <key>StandardOutPath</key>
+  <string>/Users/USER/Library/Logs/kt.log</string>
+  <key>StandardErrorPath</key>
+  <string>/Users/USER/Library/Logs/kt.log</string>
+</dict>
+</plist>

@@ -1,0 +1,10 @@
+{
+  "token": "replace-with-a-long-random-token",
+  "addr": "127.0.0.1:7477",
+  "cf-account": "cloudflare-account-id",
+  "cf-token": "workers-ai-token",
+  "judge": "clef",
+  "llm": "anthropic",
+  "llm-model": "claude-sonnet-5",
+  "llm-key": "sk-ant-..."
+}

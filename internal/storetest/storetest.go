@@ -40,6 +40,10 @@ type Store interface {
 	RequeueParked(ctx context.Context, workspace string) (int, error)
 	QueueStatus(ctx context.Context, workspace string) (tree.QueueStatus, error)
 	Forget(ctx context.Context, workspace string, ids []string) (tree.ForgetResult, error)
+	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (tree.StoredExchange, error)
+	QueuedWorkspaces(ctx context.Context) ([]string, error)
+	ReadMemo(ctx context.Context, workspace string) (map[string]int, error)
+	SaveMemo(ctx context.Context, workspace string, memo map[string]int) error
 }
 
 // OpRow is one knowledge_ops row.
@@ -89,6 +93,9 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"ConcurrentApply", testConcurrentApply},
 		{"ConcurrentExpected", testConcurrentExpected},
 		{"Canceled", testCanceled},
+		{"PutExchange", testPutExchange},
+		{"ConcurrentExchanges", testConcurrentExchanges},
+		{"Memo", testMemo},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

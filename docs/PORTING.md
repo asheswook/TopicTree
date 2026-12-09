@@ -219,7 +219,8 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
 Packages `internal/postgres` and `internal/sqlite` each export `Store` with the same methods:
 `PutMessage` (this product owns messages; upstream read the host app's table), `ReadSnapshot`, `TreeVersion`,
 `ReadSources`, `ApplyOps`, `SetEmbeddings`, `ReadVectors`, `DenseSearch`, `Enqueue`, `EnqueueBackfill`, `ClaimNext`
-(`""` = all workspaces), `Finish`, `Fail`, `Release`, `RequeueParked`, `QueueStatus`, `Forget`. Upstream's
+(`""` = all workspaces), `Finish`, `Fail`, `Release`, `RequeueParked`, `QueueStatus`, `Forget`, and for the
+service (docs/SERVICE.md) `PutExchange`, `QueuedWorkspaces`, `ReadMemo`, `SaveMemo`. Upstream's
 `DomainError` codes are sentinels in `tree` (`ErrStaleRevision`, `ErrInvalidSource`, `ErrInvalidEvidence`,
 `ErrInvalidOperation` wrapping the `*tree.Error`, `ErrStaleClaim`); zod failures stay `tree.ErrSchema`. A call cut
 short by its context returns an error satisfying `errors.Is(err, ctx.Err())`.
