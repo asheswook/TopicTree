@@ -30,7 +30,10 @@ The growth scenario runs the vendored `growExchange` over 25 scripted exchanges 
 by tool and decision ids, `{{new}}` = the proposed node id). `crypto.randomUUID` is replaced by a counter
 (`genId`). The golden records, per exchange, every model request (tool JSON, system text, user JSON), every apply
 request, the GrowthLog, then the memo and the final snapshot. `internal/growth` replays the same script with
-`internal/scripted` against the real SQLite store. The growth LLM schemas are module-private upstream; `gen.ts`
+`internal/scripted` against the real SQLite store (node ids from a counter, set through the package's
+`export_test.go`). `internal/retrieval` rebuilds the same grown tree without running growth: it replays the
+golden's recorded apply requests and stores each node's `fakeEmbed` vector, then checks the result against the
+golden's final snapshot before running its cases. The growth LLM schemas are module-private upstream; `gen.ts`
 appends an `export` line to that module while bundling (the vendored file is not changed).
 
 Fixtures are deterministic: fixed UUIDs and a seeded LCG (`lcg` in `strings.ts`) for vectors, both 4-dimensional

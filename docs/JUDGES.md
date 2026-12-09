@@ -12,7 +12,7 @@ The judge is the fast path; the gate decides how often it is trusted alone.
 | `--judge` | Client | Default gate | State |
 |---|---|---|---|
 | `clef` (default) | `internal/clef` (Workers AI `@cf/cracker/clef`) | 0.35 (`tree.ClefConfidence`, upstream's deployed gate) | implemented |
-| `none` | `noJudge` in `cmd/topictree` (always fails) | — | implemented; the auxiliary model, then RRF, decide |
+| `none` | none: `retrieval.Retriever.Judge` is nil (`clef_error` is `"judge: none"`) | — | implemented; the auxiliary model, then RRF, decide |
 | `jev` | — | to be calibrated | **extension point, not implemented** |
 
 `--judge-confidence` (env `TOPICTREE_JUDGE_CONFIDENCE`, config key `judge-confidence`) overrides the gate of the chosen judge; 0 (the default) means that judge's own default. The gate is `retrieval.Retriever.Gate`; retrieval does not read the package constant, except that a zero gate falls back to `tree.ClefConfidence` so the upstream parity cases run unchanged with the Clef default.
@@ -21,7 +21,7 @@ The judge is the fast path; the gate decides how often it is trusted alone.
 
 ## Contract
 
-A judge is anything with the method retrieval consumes:
+A judge is anything with the method of `retrieval.Judge`; a plain function can be wrapped in `retrieval.JudgeFunc`:
 
 ```go
 type Judge interface {
@@ -54,9 +54,9 @@ The response is raw: the judge applies no gate. Retrieval applies the gate, and 
 ## Adding Jev
 
 1. A client package, for example `internal/jev`, with a type whose `Judge` method meets the contract above. Its transport is its own concern; reuse `clef.CheckRequest` for rule 1 and validate its answer as in rules 2 and 3.
-2. One case in `newJudge` (`cmd/topictree/serve.go`) that builds the client from its flags and returns it with its calibrated default gate. Also add `jev` to the `--judge` usage text and to the table above.
+2. One case in `newJudge` (`cmd/topictree/serve.go`) that builds the client from its flags and returns it with its calibrated default gate. Also add `jev` to the `--judge` usage text and to the table above. If its transport is Workers AI, use `internal/workersai`, as `clef` and `embed` do.
 
-Nothing in retrieval, the worker or the server changes.
+Nothing in retrieval or the server changes.
 
 ## Calibrating a gate
 

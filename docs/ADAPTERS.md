@@ -11,7 +11,7 @@ The facts below were verified on 2026-12-09 against Claude Code (code.claude.com
 
 ## Shared pieces
 
-- `topictree hook <agent> <event>` reads the event JSON from stdin and calls the service over HTTP. It prints only the JSON the agent expects. Neither the hook nor the service writes anything else to stdout.
+- `topictree hook <agent> <event>` reads the event JSON from stdin and calls the service over HTTP, through the typed client in `cmd/topictree/client.go` (one method per route: `recall`, `turn`, `reply`, `forget`, `status`, `node`, `nodes`), which `topictree mcp` uses too. It prints only the JSON the agent expects. Neither the hook nor the service writes anything else to stdout.
 - **Fail open.** If the service is down, slow or erroring, or the hook is misconfigured (no token, bad workspace, bad stdin), the hook prints nothing and exits 0, so the user's turn is never blocked. Errors are written to the hook log at `$XDG_STATE_HOME/topictree/hook.log` (default `~/.local/state/topictree/hook.log`; moved to `hook.log.1` past 1 MiB). Only usage errors (an unknown agent or event) exit non-zero, because they mean the install is wrong.
 - **Client configuration** (`topictree hook`, `topictree mcp`, same precedence as `topictree serve`): flag, then `TOPICTREE_<FLAG>`, then the config file (`--config`, `$TOPICTREE_CONFIG`, `$XDG_CONFIG_HOME/topictree/config.json`, the file `topictree serve` reads), then the default.
 
@@ -28,7 +28,7 @@ The facts below were verified on 2026-12-09 against Claude Code (code.claude.com
   - At stop time, record (`PUT /v1/workspaces/{ws}/turns/{agent}/{session}/{turn_key}/reply` `{text}`) sends the final reply. The first reply stores the exchange through the same path as `POST /exchanges` (retention allowed) and queues it.
   - The turn key is the Claude `prompt_id`, the Codex `turn_id`, or the OpenCode user `messageID`.
   - The conversation id is derived, not stored per session: `tree.ConversationID(agent, session_id)`, a version 5 UUID. Every turn of one session lands in one conversation.
-  - **Repeated replies** (Stop fires again after a stop-hook continuation): *last before claim wins, else ignored.* A later reply replaces the assistant text while the exchange's queue item is still `pending` and no growth op refers to it (`outcome: "updated"`). Once the worker has claimed it, or it has been grown, the reply is ignored (`outcome: "ignored"`), so nothing already grown changes.
+  - **Repeated replies** (Stop fires again after a stop-hook continuation): *last before claim wins, else ignored.* A later reply replaces the assistant text while the exchange's queue item is still `pending` and no growth op refers to it (`outcome: "updated"`). Once growth has claimed it, or it has been grown, the reply is ignored (`outcome: "ignored"`), so nothing already grown changes.
   - Pending turns older than 24 h (`store.TurnTTL`) are dropped; a reply after that gets 404, which the hook treats as nothing to do. So does a reply whose prompt was never recorded (the service was down at prompt time).
 - **Workspace.** `TOPICTREE_WORKSPACE` (a UUID) if set, otherwise the per-user default above. The OpenCode plugin derives the same id.
 - **Injection budget.**

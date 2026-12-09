@@ -5,7 +5,7 @@ This phase builds the resident process that runs a knowledge tree for coding age
 ## Process model
 
 - One binary, `cmd/topictree`, with subcommands:
-  - `topictree serve`: the HTTP API plus the growth worker(s). It runs as a system service (launchd or systemd; examples in `deploy/`) or on a homelab host.
+  - `topictree serve`: the HTTP API plus the growth loop. It runs as a system service (launchd or systemd; examples in `deploy/`) or on a homelab host.
   - `topictree version`.
   - Phase 5 adds the agent adapters: `topictree hook`, `topictree mcp` and `topictree install` (docs/ADAPTERS.md).
 - `main` only installs the signal context and calls `run(ctx, args, stdin, stdout, stderr) error`, which the tests call in-process.
@@ -120,20 +120,20 @@ Service examples (not installed): `deploy/dev.topictree.serve.plist` (launchd) a
 
 ## Code
 
-- `cmd/topictree`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
+- `cmd/topictree`: `run`, flag and config parsing (`config.go`), model and store wiring plus the shutdown sequence (`serve.go`: `openStore` builds the `open`/`queued` funcs for SQLite or Postgres, `newModels` the optional model clients, each nil when off), and the typed HTTP client the hook and the MCP server use (`client.go`).
 - `internal/server`: `server.New(open, queued, token)`, routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, the recall-in-flight counter, and the growth loop `Run` (per-workspace drains, wakes, the snapshot cache, memo through the store). Handlers call the workspace handle, the `growth.Grower` and the `retrieval.Retriever` directly; there is no service layer.
-- Stores (both, same contract in `internal/store/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
+- Stores (`(*sqlite.Store).Workspace` and `(*postgres.Store).Workspace` return handles implementing `store.Workspace`; same contract in `internal/store/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
 
 ## Behaviour carried over from upstream
 
 - Recall returns no text when the tree is empty, or when retrieval fails for a non-cancellation reason. Upstream fell back to the old path; this product returns nothing and logs once.
 - The auxiliary model for recall follows `llm.Auxiliary`, the same family as the configured growth model.
-- The growth worker claims workspace-wide, works through items one at a time in sequence order, and persists its memo through the store.
+- Growth claims per workspace, works through items one at a time in sequence order, and persists its memo through the store.
 
 ## Differences from upstream added in this phase
 
 - A growth step cut short by shutdown releases its claim (`Release`: retried after 60 s, attempt not counted). Upstream's daemon kept the lease until it expired.
-- Workers are started per workspace on demand instead of one daemon tick loop. Each workspace still claims strictly in sequence order.
+- Growth drains are started per workspace on demand instead of one daemon tick loop. Each workspace still claims strictly in sequence order.
 
 ## Out of scope for phase 4
 

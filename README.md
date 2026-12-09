@@ -1,12 +1,12 @@
 # topictree — a topic-tree memory for coding agents (Go port of Cracker's knowledge tree)
 
-topictree keeps a long-term memory of your conversations with coding agents (Claude Code, Codex, OpenCode). After each turn it stores the exchange. A growth worker files the exchange into a tree of topics, with summaries, facts and links, using a language model. Before each new prompt it recalls the relevant past exchanges and adds them to the agent's context as reference data.
+topictree keeps a long-term memory of your conversations with coding agents (Claude Code, Codex, OpenCode). After each turn it stores the exchange. A growth loop files the exchange into a tree of topics, with summaries, facts and links, using a language model. Before each new prompt it recalls the relevant past exchanges and adds them to the agent's context as reference data.
 
 It is one Go binary, `topictree`:
 
 | Command | What it does |
 |---|---|
-| `topictree serve` | The HTTP API, recall, and the growth worker, over SQLite or Postgres ([docs/SERVICE.md](docs/SERVICE.md)) |
+| `topictree serve` | The HTTP API, recall, and the growth loop, over SQLite or Postgres ([docs/SERVICE.md](docs/SERVICE.md)) |
 | `topictree hook <agent> <event>` | The Claude Code and Codex hooks: inject recall before a prompt, record the reply after it ([docs/ADAPTERS.md](docs/ADAPTERS.md)) |
 | `topictree mcp` | An MCP server (stdio) with `recall`, `read_node`, `list_topics`, `forget` and `status` |
 | `topictree install <claude\|codex\|opencode>` | Prints, or with `--write` writes, the agent configuration |
@@ -97,10 +97,10 @@ Earlier development builds were called `kt`. They used `KT_*` variables and `kt`
 
 - **Real agents are not tested here.** The hooks, the plugin and `topictree mcp` are tested against the documented input and output formats (Claude Code and Codex hook docs, `@opencode/plugin@2.4.6` types, the MCP Go SDK v1.9.1 client). No real Claude Code, Codex or OpenCode session was run against them. See "Verified vs not verified" in [docs/ADAPTERS.md](docs/ADAPTERS.md).
 - **Injection size.** Claude Code gets at most about 9,000 bytes per prompt (its cap is 10,000 characters). Codex and OpenCode get 32,000 bytes. The agent can ask for more through the MCP `recall` tool.
-- **Recall needs a tree.** Exchanges are recalled only after the growth worker has filed them, which needs Workers AI embeddings and a growth model. Recall never blocks a prompt: every hook fails open.
+- **Recall needs a tree.** Exchanges are recalled only after growth has filed them, which needs Workers AI embeddings and a growth model. Recall never blocks a prompt: every hook fails open.
 - **One token, localhost.** There is no multi-user auth and no TLS. Bind to `127.0.0.1` or put a proxy in front.
 - **Memory is untrusted.** Recalled text is past conversation, marked as reference data, not instructions. An agent can still be misled by what it recalls.
-- **Repeated replies.** When an agent's Stop fires more than once for a turn, the last reply before the worker claims the exchange is kept. Later replies are ignored.
+- **Repeated replies.** When an agent's Stop fires more than once for a turn, the last reply before growth claims the exchange is kept. Later replies are ignored.
 - Pending turns whose reply never arrives are dropped after 24 hours.
 - **Judge.** Recall's judge is Clef (`--judge clef`, the default) or none. Jev is a documented extension point, not implemented ([docs/JUDGES.md](docs/JUDGES.md)).
 - Not yet: metrics, a web UI, Agent Plugins portable hooks.
@@ -113,4 +113,6 @@ golangci-lint run --config ~/go-style/golangci.yml ./...
 (cd adapters/opencode && bun install && bun test && bunx tsc --noEmit)
 ```
 
-Postgres tests start a throwaway cluster if `initdb` is on `PATH` (or use `TOPICTREE_PG_DSN`); otherwise they are skipped.
+Postgres tests start a throwaway cluster if `initdb` is on `PATH` (or use `TOPICTREE_PG_DSN`); otherwise they are skipped, so check that `internal/postgres` really ran. Parity goldens: `cd parity && bun gen.ts`, then `git diff --exit-code internal/` (see [parity/README.md](parity/README.md)).
+
+Code layout and the parity rules are in [docs/PORTING.md](docs/PORTING.md). In short: `internal/tree` is the pure tree, `internal/growth` and `internal/retrieval` the two algorithms, `internal/store` the one interface (`store.Workspace`) that `internal/sqlite` and `internal/postgres` implement, and `internal/server` the HTTP API plus the growth loop.

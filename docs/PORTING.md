@@ -23,33 +23,38 @@ Code follows the general Go style guide at `~/go-style/` (start with its README;
 ```
 internal/jsstr        JS-parity string/number/JSON helpers (no deps)
 internal/tree/bm25    structure-bm25.ts                                                       → jsstr
-internal/tree         pure: types (schema.ts), helpers, rules, candidates, clustering, RRF, selection,
-                      ApplyOps/Validate (core.ts), Forget (forget.ts)                         → jsstr, tree/bm25
+internal/tree         pure: types (schema.ts), Snapshot methods (Node, Live, Children, Members, …), rules,
+                      candidates, clustering, RRF, selection, ApplyOps/Validate (core.ts),
+                      Forget (forget.ts), the wire schema and id checks, EmbedFunc            → jsstr, tree/bm25
 internal/deliver      deliver.ts                                                              → tree, bm25, jsstr
-internal/clef         Clef: request body (clefBody), request/answer validation (ai.ts rawClef), Workers AI REST
-                      client (`Client.Judge`, 8 s timeout, measures ms)                       → tree, jsstr
-internal/embed        bge-m3 on Workers AI REST (encodeContext validation: count, 1024 finite) → clef, tree
+internal/workersai    Workers AI REST call (POST …/ai/run/{model}) and its envelope              (no deps)
+internal/clef         Clef: request body (clefBody), request/answer validation (ai.ts rawClef), the judge
+                      client (`Client.Judge`, 8 s timeout, measures ms)                       → workersai, tree, jsstr
+internal/embed        bge-m3 (encodeContext validation: count, 1024 finite)                   → workersai, tree
 internal/llm          thin OpenAI Responses / Anthropic Messages clients (forced single tool call,
                       net/http) + auxiliary-model choice (auxiliary-model.ts)                → fncall
 internal/golden       test-only: loads parity goldens, compares JSON token-by-token          → jsstr
 internal/scripted     test-only: the scenario fakes (fakeEmbed, scripted model, id counter)  → fncall, tree
 internal/fncall       askTree: one function call + validation-repair rounds; zod-subset schemas (JSON schema
-                      + parse with zod's issue text); declares `Model`                        → jsstr
+                      + parse with zod's issue text); declares `Model` (+ `ModelFunc`)        → jsstr
 internal/sqlite       store on SQLite (exact cosine top-N in memory for dense search)        → store, tree
 internal/postgres     store on Postgres + pgvector HNSW (upstream SQL)                       → store, tree
 internal/store        store.Workspace (the one shared interface), storage types, sentinels, shared codec,
                       pure parts of store.ts                                                  → tree, jsstr
 internal/store/storetest  contract suite run against both stores                             → store, tree
-internal/growth       knowledge-tree-growth.ts; takes a store.Workspace                       → store, tree, fncall
-internal/retrieval    knowledge-tree-retrieval.ts; takes a store.Workspace; declares Judge    → store, tree, deliver, fncall
-internal/server       HTTP API + knowledge-tree.ts (claim → grow → finish/fail loop, snapshot cache) → growth, retrieval, store
-cmd/...               wiring only (main builds concrete stores/clients and passes them in)
+internal/growth       knowledge-tree-growth.ts: growth.New(embed, model).Grow(ctx, ws, …)       → store, tree, fncall
+internal/retrieval    knowledge-tree-retrieval.ts: Retriever{Embed, Judge, Gate, Aux, AuxTimeout};
+                      declares Judge (+ JudgeFunc)                                            → store, tree, deliver, fncall
+internal/server       HTTP API + knowledge-tree.ts (Run: claim → grow → finish/fail per workspace,
+                      snapshot cache); server.New(open, queued, token)                         → growth, retrieval, store
+cmd/topictree         wiring (concrete stores and clients, the open/queued funcs), hook, mcp, install
 ```
 
 Pure packages never import I/O packages. Every consumer of a store takes a `store.Workspace` handle; `main`
-passes the server and the supervisor a func that opens one (`(*sqlite.Store).Workspace` or
-`(*postgres.Store).Workspace`, returning an explicit nil interface on failure) and `QueuedWorkspaces`. Upstream's HTTP hop (daemon → control routes)
-disappears: each `TreeClient` method maps to a store or model call.
+passes `server.New` a func that opens one (`(*sqlite.Store).Workspace` or `(*postgres.Store).Workspace`,
+returning an explicit nil interface on failure) and the store's `QueuedWorkspaces`. Optional dependencies are
+nil when off: no embedder (`tree.EmbedFunc`), no judge, no auxiliary model, no growth model. Upstream's HTTP hop
+(daemon → control routes) disappears: each `TreeClient` method maps to a store or model call.
 
 Judge: `retrieval` consumes `Judge(ctx, tree.ClefRequest) (tree.ClefRaw, error)` (raw answer: `Choice`,
 `Confidence`, `Probabilities`, `MS`; no confidence gate). `clef.Client` is one implementation, Jev another later. The
@@ -60,7 +65,8 @@ Upstream TreeClient → Go: `sources` → `ReadSources`; `vectors` → `ReadVect
 `tree.EmbedFunc` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
 vectors growth already computed (upstream's route embedded the same text again); `apply` → `ApplyOps`; `search`
 → `Embed(query[:12000])` + `DenseSearch(…, 48)`; `clef` → `Judge`; `snapshot`/`snapshotSince` → `ReadSnapshot`
-/ `TreeVersion` + `ReadSnapshot`; queue routes → `ClaimNext`/`Finish`/`Fail`. Growth's model is any
+/ `TreeVersion` + `ReadSnapshot`; queue routes → `ClaimNext`/`Finish`/`Fail` (the latter two take the claimed
+`store.QueueItem`). Growth's model is any
 `fncall.Model`; node ids are `tree.NewUUID` (tests set a counter). Tree core keeps
 `ClefCandidates`, `ClefCandidateText`, `ClefChoiceIDs`, `SelectNodes` (they are about tree options, not Clef wire).
 
@@ -182,9 +188,9 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
 - **Zod subset.** `fncall.Schema` implements only what tree decisions use: strict objects, string min/max, number
   min/max/int (safe-integer), boolean, string enum, array min/max, nullable. Issue order, `continue: false` of
   `.int()` (skips the enclosing array's length checks) and messages follow zod 4.4.3.
-- **Worker scope.** No daemon outbox, runs table or mode gate: this product enqueues through the store. The memo is
-  kept per workspace by the server and saved through `SaveMemo` (upstream: daemon SQLite). A claim error waits one tick (upstream: next
-  daemon tick, error logged). Failure reasons: `validation:<name>`, otherwise the error text (no HTTP codes).
+- **Growth loop scope.** No daemon outbox, runs table or mode gate: this product enqueues through the store. The
+  memo is kept per workspace by the server and saved through `SaveMemo` (upstream: daemon SQLite). A claim error
+  waits one tick (upstream: next daemon tick, error logged). Failure reasons: `validation:<name>`, otherwise the error text (no HTTP codes).
 - **Retrieval timing.** `snapshot_ms`/`search_ms`/… are wall time and not compared; `decided_by`, `clef_confidence`,
   `clef_error`, `candidates`, `delivered`, `bytes` are. `clef_error` is the Go error text, not the route's
   message.
@@ -228,15 +234,19 @@ workspace's handle. Both handles implement `store.Workspace`: `PutMessage` (this
 read the host app's table), `ReadSnapshot`, `TreeVersion`, `ReadSources`, `ApplyOps`, `SetEmbeddings`,
 `ReadVectors`, `DenseSearch`, `Enqueue`, `EnqueueBackfill`, `ClaimNext`, `Finish`, `Fail`, `Release`,
 `RequeueParked`, `QueueStatus`, `Forget`, and for the service (docs/SERVICE.md) `PutExchange`, `ReadMemo`,
-`SaveMemo`, `RecordTurn`, `CompleteTurn`. Upstream's
+`SaveMemo`, `RecordTurn`, `CompleteTurn` (keyed by `store.TurnKey`). `store.Workspace` is declared once, grouped by
+resource, and is the only interface the stores share. Upstream's
 `DomainError` codes are sentinels in `store` (`ErrStaleRevision`, `ErrInvalidSource`, `ErrInvalidEvidence`,
-`ErrInvalidOperation` wrapping the `*tree.Error`, `ErrStaleClaim`); zod failures stay `tree.ErrSchema`. A call cut
+`ErrInvalidOperation` wrapping the `*tree.Error`, `ErrStaleClaim`, `ErrUnknownTurn`); zod failures stay
+`tree.ErrSchema`. A call cut
 short by its context returns an error satisfying `errors.Is(err, ctx.Err())`.
 
 The pure parts of `store.ts` live in package `store` and are shared: `AssembleSnapshot` (readSnapshot row
 assembly), `AssembleExchange` (loadExchanges per id), `CheckExpected`, `ApplyBatch` (evidence → texts → applyOps,
 error mapping), `PlanWrite` (drop step + `persist` as an ordered row diff), `ForgetTargets`, `ForgetImages`,
-`BatchResult`. Each store only runs SQL.
+`BatchResult`, and the shared column codec (`JSONColumn`, `StoreVector`, `ReadVector`, `ISOTime`,
+`CosineDistance`; `TextColumn` stays in `tree`, which uses it to validate exchanges and turns). Each store only
+runs SQL.
 
 Schema mapping (`internal/postgres/schema.sql` is migration 064 with `IF NOT EXISTS`, no `assistant.` prefix;
 `internal/sqlite/schema.sql` translates it):
@@ -304,9 +314,11 @@ the `pgvector` bottle only ships for `@18/@19`, so build v1.0.0 from source with
   theme with a rejected quote → repair), and validation exhaustion → fallback create. Go replays it on SQLite:
   every model request (tool JSON, system, user JSON) and every apply request byte-identical, GrowthLogs, memo and
   final snapshot equal. Retrieval: Clef confident (aux cancelled), Clef uncertain → aux (with a repair round),
-  aux timeout → RRF fallback (synctest), Clef failure with a small budget, empty tree → nil; the rendered packet is
-  byte-identical.
+  aux timeout → RRF fallback (synctest), Clef failure with a small budget, empty tree → nothing (`ok` false); the
+  rendered packet is byte-identical. The tree for these cases is rebuilt from the growth golden's apply requests
+  (parity/README.md). Without an embedder (`Retriever.Embed` nil) the responses are pinned by
+  `TestRetrieveWithoutEmbed`.
 - Store: one contract suite run against SQLite and Postgres. Its core property: after any batch (random batches from
   all op kinds, three fixed seeds, plus forgets), `ReadSnapshot` equals `tree.ApplyOps` on the previous snapshot,
-  reordered as the SQL orders rows (`storetest.Canonical`); results, `knowledge_ops` images and `TreeVersion` are
+  reordered as the SQL orders rows (`storetest.Canonical`, package `internal/store/storetest`); results, `knowledge_ops` images and `TreeVersion` are
   checked too.
