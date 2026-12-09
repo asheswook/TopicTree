@@ -7,7 +7,7 @@ This phase builds the resident process that runs a knowledge tree for coding age
 - One binary, `cmd/kt`, with subcommands:
   - `kt serve`: the HTTP API plus the growth worker(s). It runs as a system service (launchd or systemd; examples in `deploy/`) or on a homelab host.
   - `kt version`.
-  - Later phases add the agent adapters, such as `kt hook claude user-prompt-submit`.
+  - Phase 5 adds the agent adapters: `kt hook`, `kt mcp` and `kt install` (docs/ADAPTERS.md).
 - `main` only installs the signal context and calls `run(ctx, args, stdin, stdout, stderr) error`, which the tests call in-process.
 - Storage is chosen by flag or env:
   - `--db sqlite:///path/kt.db` (default `sqlite://$XDG_DATA_HOME/kt/kt.db`, i.e. `~/.local/share/kt/kt.db`; the directory is created)
@@ -54,7 +54,9 @@ Authentication is a bearer token from config. A single token is enough for now. 
 | `GET /v1/workspaces/{ws}/status` | `{queue:{pending,claimed,done,parked}, nodes, links, growth}` | `queueStatus` |
 | `POST /v1/workspaces/{ws}/requeue` | requeue parked items; returns `{requeued}` | `requeueParked` |
 | `GET /v1/workspaces/{ws}/nodes` | `{nodes:[{id,parent_id,kind,title,aliases,status,depth,revision,facts,owners}]}` for live nodes | snapshot |
-| `GET /v1/workspaces/{ws}/nodes/{id}` | `{node, children, links}` (404 if unknown) | snapshot |
+| `GET /v1/workspaces/{ws}/nodes/{id}` | `{node, children, links}` (404 if unknown); with `?sources=true` also `sources`, the node's 20 most recent owned exchanges as `ReadSources` returns them | snapshot |
+| `POST /v1/workspaces/{ws}/turns` | `{agent, session_id, turn_key, prompt, max_bytes?}` records a pending agent turn and recalls for its prompt: `{conversation_id, user_message_id, completed, text, timing?}` (phase 5, docs/ADAPTERS.md) | |
+| `PUT /v1/workspaces/{ws}/turns/{agent}/{session}/{turn_key}/reply` | `{text}` completes the turn: `201` with `outcome:"created"` and the exchange fields of `POST /exchanges` the first time; then `200` with `outcome` `updated` (still pending, not grown: the reply text is replaced) or `ignored`. `404` for an unknown or expired turn | |
 | `GET /healthz` | `{ok:true}`; no token needed | |
 
 Error mapping is one switch at the HTTP edge (`server.fail`). Errors carry a body of `{error}`:
@@ -64,7 +66,7 @@ Error mapping is one switch at the HTTP edge (`server.fail`). Errors carry a bod
 | missing or wrong token | 401 |
 | `ErrSchema`, malformed JSON, unknown fields, validation | 400 |
 | body over `-max-body` | 413 |
-| unknown node | 404 |
+| unknown node, unknown or expired turn (`ErrUnknownTurn`) | 404 |
 | `ErrInvalidSource` (for example a message id reused by another message), `ErrInvalidEvidence`, `ErrInvalidOperation`, `ErrStaleRevision`, `ErrStaleClaim` | 409 |
 | judge or embedding unavailable | 503 |
 | ctx cancelled (client gone) | nothing written |
@@ -121,7 +123,7 @@ Service examples (not installed): `deploy/dev.kt.serve.plist` (launchd) and `dep
 - `cmd/kt`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
 - `internal/server`: routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, and the recall busy counter. Handlers call the store and the workers directly; there is no service layer.
 - `internal/worker`: `Supervisor` (per-workspace drains, `Wake`, memo through the store) next to `Worker`.
-- Stores (both, same contract in `internal/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`. Node listing reads `ReadSnapshot`.
+- Stores (both, same contract in `internal/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
 
 ## Behaviour carried over from upstream
 
@@ -136,4 +138,4 @@ Service examples (not installed): `deploy/dev.kt.serve.plist` (launchd) and `dep
 
 ## Out of scope for phase 4
 
-The following come later: agent hooks and plugins, MCP, the Jev judge, multi-user auth, a web UI, TLS (bind to localhost or put a proxy in front), and metrics.
+The following come later: agent hooks and plugins, MCP (both phase 5), the Jev judge, multi-user auth, a web UI, TLS (bind to localhost or put a proxy in front), and metrics.

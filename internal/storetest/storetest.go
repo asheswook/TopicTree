@@ -44,6 +44,8 @@ type Store interface {
 	QueuedWorkspaces(ctx context.Context) ([]string, error)
 	ReadMemo(ctx context.Context, workspace string) (map[string]int, error)
 	SaveMemo(ctx context.Context, workspace string, memo map[string]int) error
+	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (tree.PendingTurn, error)
+	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (tree.CompletedTurn, error)
 }
 
 // OpRow is one knowledge_ops row.
@@ -57,8 +59,8 @@ type OpRow struct {
 // needs to observe and age rows. The store is closed by the test's cleanup.
 type Backend struct {
 	Store Store
-	// Rewind makes d pass for the workspace's queue rows: it moves retry_at
-	// and claimed_until back by d.
+	// Rewind makes d pass for the workspace's queue rows and agent turns: it
+	// moves retry_at, claimed_until and the turns' created_at back by d.
 	Rewind func(ctx context.Context, workspace string, d time.Duration) error
 	// Ops returns the workspace's knowledge_ops rows in id order.
 	Ops func(ctx context.Context, workspace string) ([]OpRow, error)
@@ -96,6 +98,8 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"PutExchange", testPutExchange},
 		{"ConcurrentExchanges", testConcurrentExchanges},
 		{"Memo", testMemo},
+		{"Turns", testTurns},
+		{"TurnTTL", testTurnTTL},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

@@ -25,7 +25,10 @@ func open(t *testing.T) storetest.Backend {
 	return storetest.Backend{
 		Store: s,
 		Rewind: func(ctx context.Context, workspace string, d time.Duration) error {
-			_, err := s.db.ExecContext(ctx, `UPDATE knowledge_tree_queue SET retry_at=retry_at-?1,claimed_until=claimed_until-?1 WHERE workspace_id=?2`, d.Microseconds(), workspace)
+			if _, err := s.db.ExecContext(ctx, `UPDATE knowledge_tree_queue SET retry_at=retry_at-?1,claimed_until=claimed_until-?1 WHERE workspace_id=?2`, d.Microseconds(), workspace); err != nil {
+				return err
+			}
+			_, err := s.db.ExecContext(ctx, `UPDATE agent_turns SET created_at=created_at-?1 WHERE workspace_id=?2`, d.Microseconds(), workspace)
 			return err
 		},
 		Ops: func(ctx context.Context, workspace string) ([]storetest.OpRow, error) {

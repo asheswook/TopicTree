@@ -1,0 +1,26 @@
+{
+  "name": "opencode-kt",
+  "version": "0.5.0",
+  "description": "OpenCode plugin for kt, the knowledge tree memory: recall before each prompt, record each exchange, kt MCP tools",
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "test": "bun test",
+    "typecheck": "tsc --noEmit"
+  },
+  "peerDependencies": {
+    "@opencode/plugin": "2.4.6"
+  },
+  "devDependencies": {
+    "@opencode/plugin": "2.4.6",
+    "@types/bun": "1.4.3",
+    "effect": "4.1.0",
+    "typescript": "5.9.3"
+  }
+}

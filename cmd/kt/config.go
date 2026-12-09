@@ -73,12 +73,33 @@ func parseServe(args []string, stderr io.Writer, getenv func(string) string) (co
 	if fs.NArg() > 0 {
 		return c, fmt.Errorf("kt serve: unexpected argument %q", fs.Arg(0))
 	}
+	if err := overlay(fs, *configPath, getenv); err != nil {
+		return c, err
+	}
+	if c.LLMKey == "" {
+		switch c.LLM {
+		case "openai":
+			c.LLMKey = getenv("OPENAI_API_KEY")
+		case "anthropic":
+			c.LLMKey = getenv("ANTHROPIC_API_KEY")
+		}
+	}
+	if c.DB == "" {
+		c.DB = "sqlite://" + filepath.Join(xdg(getenv, "XDG_DATA_HOME", ".local/share"), "kt", "kt.db")
+	}
+	return c, c.check()
+}
+
+// overlay sets every flag of fs that was not given on the command line from
+// the environment (KT_<FLAG>), then from the config file (configPath, else
+// $KT_CONFIG, else $XDG_CONFIG_HOME/kt/config.json), leaving the default
+// otherwise. The flag set must have a "config" flag.
+func overlay(fs *flag.FlagSet, configPath string, getenv func(string) string) error {
 	given := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { given[f.Name] = true })
-
-	file, err := readConfig(*configPath, given["config"], getenv)
+	file, err := readConfig(configPath, given["config"], getenv)
 	if err != nil {
-		return c, err
+		return err
 	}
 	var overlayErr error
 	fs.VisitAll(func(f *flag.Flag) {
@@ -93,21 +114,7 @@ func parseServe(args []string, stderr io.Writer, getenv func(string) string) (co
 			overlayErr = fmt.Errorf("%s: %s: %v", from, f.Name, err)
 		}
 	})
-	if overlayErr != nil {
-		return c, overlayErr
-	}
-	if c.LLMKey == "" {
-		switch c.LLM {
-		case "openai":
-			c.LLMKey = getenv("OPENAI_API_KEY")
-		case "anthropic":
-			c.LLMKey = getenv("ANTHROPIC_API_KEY")
-		}
-	}
-	if c.DB == "" {
-		c.DB = "sqlite://" + filepath.Join(xdg(getenv, "XDG_DATA_HOME", ".local/share"), "kt", "kt.db")
-	}
-	return c, c.check()
+	return overlayErr
 }
 
 // lookup finds a value for flag name outside the command line.

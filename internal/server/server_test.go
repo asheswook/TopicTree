@@ -64,13 +64,19 @@ func newFixtureJudge(t *testing.T, judge interface {
 	srv := &Server{Store: st, Token: token, MaxBody: 4096, Growth: true}
 	sup := &worker.Supervisor{Store: st, New: func(string) *worker.Worker {
 		return &worker.Worker{Store: st, Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judge, Busy: srv.Busy,
-			Model: &scripted.Model{Script: map[string][]string{
-				"tree_attach:" + user1: {`{"action":"create","owner_id":null,"parent_id":null,"title":"Kafka 클러스터","kind":"topic","aliases":[],"entities":[],"mentions":[],"rationale":""}`},
-				"tree_summary_patch:*": {`{"remove_fact_indexes":[],"facts":[],"add_aliases":[],"rationale":""}`},
-			}}}
+			Model: scriptFor(user1)}
 	}}
 	srv.Workers = sup
 	return &fixture{path: path, srv: srv, store: st, h: srv.Handler(), workers: sup}
+}
+
+// scriptFor is a growth model that files the exchange of user under a new
+// node "Kafka 클러스터".
+func scriptFor(user string) *scripted.Model {
+	return &scripted.Model{Script: map[string][]string{
+		"tree_attach:" + user:  {`{"action":"create","owner_id":null,"parent_id":null,"title":"Kafka 클러스터","kind":"topic","aliases":[],"entities":[],"mentions":[],"rationale":""}`},
+		"tree_summary_patch:*": {`{"remove_fact_indexes":[],"facts":[],"add_aliases":[],"rationale":""}`},
+	}}
 }
 
 // do sends a request with the token and returns the response.

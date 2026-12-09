@@ -132,3 +132,15 @@ CREATE TABLE IF NOT EXISTS knowledge_tree_queue (
 );
 CREATE INDEX IF NOT EXISTS knowledge_queue_open ON knowledge_tree_queue(workspace_id,sequence) WHERE state IN ('pending','claimed');
 CREATE INDEX IF NOT EXISTS knowledge_queue_parked ON knowledge_tree_queue(workspace_id) WHERE state='parked';
+
+-- Agent turns (docs/ADAPTERS.md): the prompt an adapter recorded, waiting
+-- for its reply. Rows older than tree.TurnTTL are dropped.
+CREATE TABLE IF NOT EXISTS agent_turns (
+ workspace_id uuid NOT NULL REFERENCES workspaces(id),
+ agent text NOT NULL, session_id text NOT NULL, turn_key text NOT NULL,
+ conversation_id uuid NOT NULL, user_message_id uuid NOT NULL, assistant_message_id uuid NOT NULL,
+ prompt text NOT NULL, reply text,
+ created_at timestamptz NOT NULL DEFAULT now(), completed_at timestamptz,
+ PRIMARY KEY(workspace_id,agent,session_id,turn_key)
+);
+CREATE INDEX IF NOT EXISTS agent_turns_created ON agent_turns(workspace_id,created_at);

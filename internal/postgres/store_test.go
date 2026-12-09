@@ -191,8 +191,11 @@ func open(t *testing.T) storetest.Backend {
 	return storetest.Backend{
 		Store: s,
 		Rewind: func(ctx context.Context, workspace string, d time.Duration) error {
-			_, err := s.pool.Exec(ctx, `UPDATE knowledge_tree_queue SET retry_at=retry_at-$2::interval,claimed_until=claimed_until-$2::interval WHERE workspace_id=$1`,
-				workspace, fmt.Sprintf("%d microseconds", d.Microseconds()))
+			by := fmt.Sprintf("%d microseconds", d.Microseconds())
+			if _, err := s.pool.Exec(ctx, `UPDATE knowledge_tree_queue SET retry_at=retry_at-$2::interval,claimed_until=claimed_until-$2::interval WHERE workspace_id=$1`, workspace, by); err != nil {
+				return err
+			}
+			_, err := s.pool.Exec(ctx, `UPDATE agent_turns SET created_at=created_at-$2::interval WHERE workspace_id=$1`, workspace, by)
 			return err
 		},
 		Ops: func(ctx context.Context, workspace string) ([]storetest.OpRow, error) {

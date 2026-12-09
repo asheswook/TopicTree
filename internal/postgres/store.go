@@ -85,7 +85,7 @@ func wrap(ctx context.Context, op string, err error) error {
 }
 
 func isDomain(err error) bool {
-	for _, d := range []error{tree.ErrSchema, tree.ErrStaleRevision, tree.ErrInvalidSource, tree.ErrInvalidEvidence, tree.ErrInvalidOperation, tree.ErrStaleClaim} {
+	for _, d := range []error{tree.ErrSchema, tree.ErrStaleRevision, tree.ErrInvalidSource, tree.ErrInvalidEvidence, tree.ErrInvalidOperation, tree.ErrStaleClaim, tree.ErrUnknownTurn} {
 		if errors.Is(err, d) {
 			return true
 		}
@@ -148,76 +148,217 @@ func (s *Store) PutExchange(ctx context.Context, workspace string, x tree.NewExc
 	}
 	var out tree.StoredExchange
 	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace); err != nil {
+		if err := lockMessages(ctx, tx, workspace); err != nil {
 			return err
 		}
-		// Sequences are assigned under a per-workspace lock, so concurrent
-		// exchanges get distinct, increasing sequences.
-		if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, workspace+":messages"); err != nil {
-			return err
-		}
-		ids := tree.ExchangeIDs(x)
-		type row struct {
-			id, conversation, role string
-			sequence               int
-			responseTo             *string
-		}
-		existing, err := collect(ctx, tx, func(r pgx.Rows) (m row, err error) {
-			err = r.Scan(&m.id, &m.conversation, &m.role, &m.sequence, &m.responseTo)
-			return m, err
-		}, `SELECT id::text,conversation_id::text,role,sequence,response_to_message_id::text FROM messages WHERE workspace_id=$1 AND id=ANY($2::uuid[])`, workspace, ids)
-		if err != nil {
-			return err
-		}
-		// A retry finds its own user message, and maybe its answers; any other
-		// use of the ids is a conflict.
-		retry := -1
-		for i, m := range existing {
-			if m.id == x.User.ID && m.role == tree.RoleUser && m.conversation == x.ConversationID {
-				retry = i
-			}
-		}
-		for _, m := range existing {
-			ok := retry >= 0 // the user message itself, or one of its answers
-			if m.id != x.User.ID {
-				ok = ok && m.role == tree.RoleAssistant && m.responseTo != nil && *m.responseTo == x.User.ID
-			}
-			if !ok {
-				return fmt.Errorf("%w: message id %s is already used", tree.ErrInvalidSource, m.id)
-			}
-		}
-		out.UserMessageID, out.AssistantMessageIDs = x.User.ID, ids[1:]
-		if retry >= 0 {
-			out.Sequence = existing[retry].sequence
-			var state string
-			err := tx.QueryRow(ctx, `SELECT state FROM knowledge_tree_queue WHERE workspace_id=$1 AND user_message_id=$2`, workspace, x.User.ID).Scan(&state)
-			if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-				return err
-			}
-			out.Queued = state == tree.QueuePending || state == tree.QueueClaimed
-			return nil
-		}
-		var last int
-		if err := tx.QueryRow(ctx, `SELECT coalesce(max(sequence),0) FROM messages WHERE workspace_id=$1`, workspace).Scan(&last); err != nil {
-			return err
-		}
-		out.Sequence, out.Created, out.Queued = last+1, true, true
-		for _, m := range tree.ExchangeMessages(x, last+1) {
-			content, err := tree.TextColumn(m.Content)
-			if err != nil {
-				return fmt.Errorf("%w: %v", tree.ErrSchema, err)
-			}
-			if _, err := tx.Exec(ctx, `INSERT INTO messages(workspace_id,id,conversation_id,role,sequence,content,retention_allowed,response_to_message_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
-				workspace, m.ID, m.ConversationID, m.Role, m.Sequence, content, m.RetentionAllowed, m.ResponseTo); err != nil {
-				return err
-			}
-		}
-		_, err = tx.Exec(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence) VALUES($1,$2,$3,$4)`,
-			workspace, x.User.ID, x.ConversationID, last+1)
+		out, err = putExchange(ctx, tx, workspace, x)
 		return err
 	})
 	if err != nil {
 		return tree.StoredExchange{}, wrap(ctx, "put exchange", err)
+	}
+	return out, nil
+}
+
+// lockMessages creates the workspace row if needed and takes the
+// workspace's message lock: sequences are assigned under it, so concurrent
+// exchanges get distinct, increasing sequences. Lock order: messages, then
+// queue (lockQueue).
+func lockMessages(ctx context.Context, tx pgx.Tx, workspace string) error {
+	if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace); err != nil {
+		return err
+	}
+	_, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1,0))`, workspace+":messages")
+	return err
+}
+
+// putExchange is PutExchange inside a transaction holding lockMessages, for
+// a checked exchange.
+func putExchange(ctx context.Context, tx pgx.Tx, workspace string, x tree.NewExchange) (tree.StoredExchange, error) {
+	var out tree.StoredExchange
+	ids := tree.ExchangeIDs(x)
+	type row struct {
+		id, conversation, role string
+		sequence               int
+		responseTo             *string
+	}
+	existing, err := collect(ctx, tx, func(r pgx.Rows) (m row, err error) {
+		err = r.Scan(&m.id, &m.conversation, &m.role, &m.sequence, &m.responseTo)
+		return m, err
+	}, `SELECT id::text,conversation_id::text,role,sequence,response_to_message_id::text FROM messages WHERE workspace_id=$1 AND id=ANY($2::uuid[])`, workspace, ids)
+	if err != nil {
+		return out, err
+	}
+	// A retry finds its own user message, and maybe its answers; any other
+	// use of the ids is a conflict.
+	retry := -1
+	for i, m := range existing {
+		if m.id == x.User.ID && m.role == tree.RoleUser && m.conversation == x.ConversationID {
+			retry = i
+		}
+	}
+	for _, m := range existing {
+		ok := retry >= 0 // the user message itself, or one of its answers
+		if m.id != x.User.ID {
+			ok = ok && m.role == tree.RoleAssistant && m.responseTo != nil && *m.responseTo == x.User.ID
+		}
+		if !ok {
+			return out, fmt.Errorf("%w: message id %s is already used", tree.ErrInvalidSource, m.id)
+		}
+	}
+	out.UserMessageID, out.AssistantMessageIDs = x.User.ID, ids[1:]
+	if retry >= 0 {
+		out.Sequence = existing[retry].sequence
+		var state string
+		err := tx.QueryRow(ctx, `SELECT state FROM knowledge_tree_queue WHERE workspace_id=$1 AND user_message_id=$2`, workspace, x.User.ID).Scan(&state)
+		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+			return out, err
+		}
+		out.Queued = state == tree.QueuePending || state == tree.QueueClaimed
+		return out, nil
+	}
+	var last int
+	if err := tx.QueryRow(ctx, `SELECT coalesce(max(sequence),0) FROM messages WHERE workspace_id=$1`, workspace).Scan(&last); err != nil {
+		return out, err
+	}
+	out.Sequence, out.Created, out.Queued = last+1, true, true
+	for _, m := range tree.ExchangeMessages(x, last+1) {
+		content, err := tree.TextColumn(m.Content)
+		if err != nil {
+			return out, fmt.Errorf("%w: %v", tree.ErrSchema, err)
+		}
+		if _, err := tx.Exec(ctx, `INSERT INTO messages(workspace_id,id,conversation_id,role,sequence,content,retention_allowed,response_to_message_id) VALUES($1,$2,$3,$4,$5,$6,$7,$8)`,
+			workspace, m.ID, m.ConversationID, m.Role, m.Sequence, content, m.RetentionAllowed, m.ResponseTo); err != nil {
+			return out, err
+		}
+	}
+	_, err = tx.Exec(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence) VALUES($1,$2,$3,$4)`,
+		workspace, x.User.ID, x.ConversationID, last+1)
+	return out, err
+}
+
+// ---------- agent turns ----------
+
+// RecordTurn records t as a pending turn of the workspace (creating the
+// workspace if needed) and returns its ids: the conversation is
+// tree.ConversationID(t.Agent, t.SessionID), the user and assistant message
+// ids are assigned on first record. Recording a pending turn again keeps its
+// ids and replaces its prompt; a completed turn is left as it is. Turns
+// older than tree.TurnTTL are dropped first. Bad fields fail with
+// tree.ErrSchema.
+func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (tree.PendingTurn, error) {
+	if err := tree.CheckIDs(workspace); err != nil {
+		return tree.PendingTurn{}, err
+	}
+	if err := tree.CheckTurn(t); err != nil {
+		return tree.PendingTurn{}, err
+	}
+	prompt, err := tree.TextColumn(t.Prompt)
+	if err != nil {
+		return tree.PendingTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
+	}
+	var out tree.PendingTurn
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace); err != nil {
+			return err
+		}
+		if _, err := tx.Exec(ctx, `DELETE FROM agent_turns WHERE workspace_id=$1 AND created_at<now()-$2::interval`, workspace, ttl()); err != nil {
+			return err
+		}
+		var completed *time.Time
+		err := tx.QueryRow(ctx, `INSERT INTO agent_turns(workspace_id,agent,session_id,turn_key,conversation_id,user_message_id,assistant_message_id,prompt)
+			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
+			ON CONFLICT(workspace_id,agent,session_id,turn_key) DO UPDATE SET prompt=CASE WHEN agent_turns.completed_at IS NULL THEN excluded.prompt ELSE agent_turns.prompt END
+			RETURNING conversation_id::text,user_message_id::text,assistant_message_id::text,completed_at`,
+			workspace, t.Agent, t.SessionID, t.Key, tree.ConversationID(t.Agent, t.SessionID), tree.NewUUID(), tree.NewUUID(), prompt).
+			Scan(&out.ConversationID, &out.UserMessageID, &out.AssistantMessageID, &completed)
+		out.Completed = completed != nil
+		return err
+	})
+	if err != nil {
+		return tree.PendingTurn{}, wrap(ctx, "record turn", err)
+	}
+	return out, nil
+}
+
+func ttl() string { return fmt.Sprintf("%d microseconds", tree.TurnTTL.Microseconds()) }
+
+// CompleteTurn stores reply as the answer to a recorded turn. The first
+// reply stores the exchange (retained) and queues it, as PutExchange does
+// (tree.ReplyCreated). A later reply replaces the assistant text while the
+// exchange's queue item is still pending and no growth op refers to it
+// (tree.ReplyUpdated); otherwise nothing changes (tree.ReplyIgnored). A turn
+// that was never recorded or is older than tree.TurnTTL fails with
+// tree.ErrUnknownTurn, bad fields or an empty reply with tree.ErrSchema.
+func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (tree.CompletedTurn, error) {
+	if err := tree.CheckIDs(workspace); err != nil {
+		return tree.CompletedTurn{}, err
+	}
+	if err := tree.CheckReply(agent, session, key, reply); err != nil {
+		return tree.CompletedTurn{}, err
+	}
+	text, err := tree.TextColumn(reply)
+	if err != nil {
+		return tree.CompletedTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
+	}
+	var out tree.CompletedTurn
+	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+		// The message lock orders this against PutExchange; the queue lock
+		// against a claim, so an update never lands after its item is claimed.
+		if err := lockMessages(ctx, tx, workspace); err != nil {
+			return err
+		}
+		if err := lockQueue(ctx, tx, workspace); err != nil {
+			return err
+		}
+		var conv, user, assistant, prompt string
+		var completed *time.Time
+		err := tx.QueryRow(ctx, `SELECT conversation_id::text,user_message_id::text,assistant_message_id::text,prompt,completed_at FROM agent_turns
+			WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4 AND created_at>=now()-$5::interval`,
+			workspace, agent, session, key, ttl()).Scan(&conv, &user, &assistant, &prompt, &completed)
+		if errors.Is(err, pgx.ErrNoRows) {
+			return fmt.Errorf("%w: %s turn %q of session %q", tree.ErrUnknownTurn, agent, key, session)
+		}
+		if err != nil {
+			return err
+		}
+		if completed == nil {
+			out.Exchange, err = putExchange(ctx, tx, workspace, tree.NewExchange{ConversationID: conv,
+				User: tree.ExchangeText{ID: user, Text: prompt}, Assistant: []tree.ExchangeText{{ID: assistant, Text: text}}, RetentionAllowed: true})
+			if err != nil {
+				return err
+			}
+			out.Outcome = tree.ReplyCreated
+			_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5,completed_at=now() WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, workspace, agent, session, key, text)
+			return err
+		}
+		out.Exchange = tree.StoredExchange{UserMessageID: user, AssistantMessageIDs: []string{assistant}}
+		var state *string
+		var grown bool
+		err = tx.QueryRow(ctx, `SELECT m.sequence,q.state,EXISTS(SELECT 1 FROM knowledge_ops o WHERE o.workspace_id=m.workspace_id AND o.user_message_id=m.id)
+			FROM messages m LEFT JOIN knowledge_tree_queue q ON q.workspace_id=m.workspace_id AND q.user_message_id=m.id WHERE m.workspace_id=$1 AND m.id=$2`,
+			workspace, user).Scan(&out.Exchange.Sequence, &state, &grown)
+		if err != nil {
+			return err
+		}
+		st := ""
+		if state != nil {
+			st = *state
+		}
+		out.Exchange.Queued = st == tree.QueuePending || st == tree.QueueClaimed
+		if st != tree.QueuePending || grown {
+			out.Outcome = tree.ReplyIgnored
+			return nil
+		}
+		out.Outcome = tree.ReplyUpdated
+		if _, err := tx.Exec(ctx, `UPDATE messages SET content=$3 WHERE workspace_id=$1 AND id=$2 AND role='assistant'`, workspace, assistant, text); err != nil {
+			return err
+		}
+		_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5 WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, workspace, agent, session, key, text)
+		return err
+	})
+	if err != nil {
+		return tree.CompletedTurn{}, wrap(ctx, "complete turn", err)
 	}
 	return out, nil
 }

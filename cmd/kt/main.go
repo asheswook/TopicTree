@@ -1,9 +1,12 @@
 // Command kt runs a knowledge tree for coding agents.
 //
-//	kt serve [flags]   the HTTP API plus the growth workers
-//	kt version         print the build version
+//	kt serve [flags]              the HTTP API plus the growth workers
+//	kt hook <agent> <event>       an agent hook (Claude Code, Codex)
+//	kt mcp [flags]                the MCP server (stdio), a proxy to kt serve
+//	kt install <agent> [--write]  print or write an agent's configuration
+//	kt version                    print the build version
 //
-// See docs/SERVICE.md.
+// See docs/SERVICE.md and docs/ADAPTERS.md.
 package main
 
 import (
@@ -16,6 +19,7 @@ import (
 	"os/signal"
 	"runtime/debug"
 	"syscall"
+	"time"
 )
 
 func main() {
@@ -32,9 +36,12 @@ const usage = `usage: kt <command> [flags]
 
 commands:
   serve     run the HTTP API and the growth workers
+  hook      run an agent hook: kt hook <claude|codex> <user-prompt-submit|stop>
+  mcp       run the MCP server on stdin/stdout
+  install   print (or --write) the config for claude, codex or opencode
   version   print the build version
 
-Run "kt serve -h" for the serve flags.
+Run "kt <command> -h" for a command's flags.
 `
 
 // run is the whole program. ctx ends on SIGINT or SIGTERM.
@@ -44,7 +51,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 // runWith is run with the function that builds the models from the
 // configuration, so tests can serve with scripted models.
-func runWith(ctx context.Context, args []string, _ io.Reader, stdout, stderr io.Writer, build func(config) (models, error)) error {
+func runWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, build func(config) (models, error)) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return errors.New("no command")
@@ -63,6 +70,12 @@ func runWith(ctx context.Context, args []string, _ io.Reader, stdout, stderr io.
 			return err
 		}
 		return serve(ctx, cfg, m, stdout, stderr)
+	case "hook":
+		return runHook(ctx, args[1:], stdin, stdout, stderr, os.Getenv)
+	case "mcp":
+		return runMCP(ctx, args[1:], stdin, stdout, stderr, os.Getenv)
+	case "install":
+		return runInstall(args[1:], stdout, stderr, os.Getenv, time.Now())
 	case "version", "-version", "--version":
 		fmt.Fprintln(stdout, "kt", version())
 		return nil
