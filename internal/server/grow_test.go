@@ -343,7 +343,7 @@ func TestRun(t *testing.T) {
 		defer st.Close()
 		other := id(8)
 		put := func(ws, text string) string {
-			x, err := handle(t, st, ws).PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: text}, Assistant: []tree.ExchangeText{{Text: "answer"}}, RetentionAllowed: true})
+			x, err := handle(t, st, ws).PutExchange(ctx, store.NewExchange{ConversationID: conversation, User: store.ExchangeText{Text: text}, Assistant: []store.ExchangeText{{Text: "answer"}}, RetentionAllowed: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -414,7 +414,7 @@ func TestRunCancelReleases(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer st.Close()
-		if _, err := handle(t, st, workspace).PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: "How do I configure the Kafka cluster brokers?"}, RetentionAllowed: true}); err != nil {
+		if _, err := handle(t, st, workspace).PutExchange(ctx, store.NewExchange{ConversationID: conversation, User: store.ExchangeText{Text: "How do I configure the Kafka cluster brokers?"}, RetentionAllowed: true}); err != nil {
 			t.Fatal(err)
 		}
 		holding := make(chan struct{}, 1)

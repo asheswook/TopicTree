@@ -478,7 +478,7 @@ func TestModelsOffRecall(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	x, err := ws.PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: "Kafka brokers need three replicas"}, Assistant: []tree.ExchangeText{{Text: "yes"}}, RetentionAllowed: true})
+	x, err := ws.PutExchange(ctx, store.NewExchange{ConversationID: conversation, User: store.ExchangeText{Text: "Kafka brokers need three replicas"}, Assistant: []store.ExchangeText{{Text: "yes"}}, RetentionAllowed: true})
 	if err != nil {
 		t.Fatal(err)
 	}

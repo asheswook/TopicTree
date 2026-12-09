@@ -26,11 +26,11 @@ type Workspace interface {
 
 	// Messages and exchanges.
 	PutMessage(ctx context.Context, m Message) error
-	PutExchange(ctx context.Context, x tree.NewExchange) (StoredExchange, error)
+	PutExchange(ctx context.Context, x NewExchange) (StoredExchange, error)
 	ReadSources(ctx context.Context, ids []string) ([]tree.ExchangeSource, error)
 
 	// Agent turns.
-	RecordTurn(ctx context.Context, t tree.AgentTurn) (PendingTurn, error)
+	RecordTurn(ctx context.Context, t AgentTurn) (PendingTurn, error)
 	CompleteTurn(ctx context.Context, k TurnKey, reply string) (CompletedTurn, error)
 
 	// The growth queue.

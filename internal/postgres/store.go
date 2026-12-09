@@ -141,7 +141,7 @@ func (w *Workspace) PutMessage(ctx context.Context, m store.Message) error {
 	if applied == nil {
 		applied = []string{}
 	}
-	content, err := tree.TextColumn(m.Content)
+	content, err := store.TextColumn(m.Content)
 	if err != nil {
 		return fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
@@ -167,8 +167,8 @@ func (w *Workspace) PutMessage(ctx context.Context, m store.Message) error {
 // already exists in the conversation writes nothing and reports Created
 // false (a retried request). A message id used by a different message fails
 // with store.ErrInvalidSource; bad ids or texts with tree.ErrSchema.
-func (w *Workspace) PutExchange(ctx context.Context, x tree.NewExchange) (store.StoredExchange, error) {
-	x, err := tree.CheckExchange(x)
+func (w *Workspace) PutExchange(ctx context.Context, x store.NewExchange) (store.StoredExchange, error) {
+	x, err := store.CheckExchange(x)
 	if err != nil {
 		return store.StoredExchange{}, err
 	}
@@ -200,9 +200,9 @@ func lockMessages(ctx context.Context, tx pgx.Tx, workspace string) error {
 
 // putExchange is PutExchange inside a transaction holding lockMessages, for
 // a checked exchange.
-func putExchange(ctx context.Context, tx pgx.Tx, workspace string, x tree.NewExchange) (store.StoredExchange, error) {
+func putExchange(ctx context.Context, tx pgx.Tx, workspace string, x store.NewExchange) (store.StoredExchange, error) {
 	var out store.StoredExchange
-	ids := tree.ExchangeIDs(x)
+	ids := store.ExchangeIDs(x)
 	type row struct {
 		id, conversation, role string
 		sequence               int
@@ -249,7 +249,7 @@ func putExchange(ctx context.Context, tx pgx.Tx, workspace string, x tree.NewExc
 	}
 	out.Sequence, out.Created, out.Queued = last+1, true, true
 	for _, m := range store.ExchangeMessages(x, last+1) {
-		content, err := tree.TextColumn(m.Content)
+		content, err := store.TextColumn(m.Content)
 		if err != nil {
 			return out, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 		}
@@ -267,16 +267,16 @@ func putExchange(ctx context.Context, tx pgx.Tx, workspace string, x tree.NewExc
 
 // RecordTurn records t as a pending turn of the workspace (creating the
 // workspace if needed) and returns its ids: the conversation is
-// tree.ConversationID(t.Agent, t.SessionID), the user and assistant message
+// t.ConversationID(), the user and assistant message
 // ids are assigned on first record. Recording a pending turn again keeps its
 // ids and replaces its prompt; a completed turn is left as it is. Turns
 // older than store.TurnTTL are dropped first. Bad fields fail with
 // tree.ErrSchema.
-func (w *Workspace) RecordTurn(ctx context.Context, t tree.AgentTurn) (store.PendingTurn, error) {
-	if err := tree.CheckTurn(t); err != nil {
+func (w *Workspace) RecordTurn(ctx context.Context, t store.AgentTurn) (store.PendingTurn, error) {
+	if err := t.Check(); err != nil {
 		return store.PendingTurn{}, err
 	}
-	prompt, err := tree.TextColumn(t.Prompt)
+	prompt, err := store.TextColumn(t.Prompt)
 	if err != nil {
 		return store.PendingTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
@@ -293,7 +293,7 @@ func (w *Workspace) RecordTurn(ctx context.Context, t tree.AgentTurn) (store.Pen
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
 			ON CONFLICT(workspace_id,agent,session_id,turn_key) DO UPDATE SET prompt=CASE WHEN agent_turns.completed_at IS NULL THEN excluded.prompt ELSE agent_turns.prompt END
 			RETURNING conversation_id::text,user_message_id::text,assistant_message_id::text,completed_at`,
-			w.id, t.Agent, t.SessionID, t.Key, tree.ConversationID(t.Agent, t.SessionID), tree.NewUUID(), tree.NewUUID(), prompt).
+			w.id, t.Agent, t.Session, t.Key, t.ConversationID(), tree.NewUUID(), tree.NewUUID(), prompt).
 			Scan(&out.ConversationID, &out.UserMessageID, &out.AssistantMessageID, &completed)
 		out.Completed = completed != nil
 		return err
@@ -314,11 +314,10 @@ func ttl() string { return fmt.Sprintf("%d microseconds", store.TurnTTL.Microsec
 // that was never recorded or is older than store.TurnTTL fails with
 // store.ErrUnknownTurn, bad fields or an empty reply with tree.ErrSchema.
 func (w *Workspace) CompleteTurn(ctx context.Context, k store.TurnKey, reply string) (store.CompletedTurn, error) {
-	agent, session, key := k.Agent, k.Session, k.Key
-	if err := tree.CheckReply(agent, session, key, reply); err != nil {
+	if err := store.CheckReply(k, reply); err != nil {
 		return store.CompletedTurn{}, err
 	}
-	text, err := tree.TextColumn(reply)
+	text, err := store.TextColumn(reply)
 	if err != nil {
 		return store.CompletedTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
@@ -336,21 +335,21 @@ func (w *Workspace) CompleteTurn(ctx context.Context, k store.TurnKey, reply str
 		var completed *time.Time
 		err := tx.QueryRow(ctx, `SELECT conversation_id::text,user_message_id::text,assistant_message_id::text,prompt,completed_at FROM agent_turns
 			WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4 AND created_at>=now()-$5::interval`,
-			w.id, agent, session, key, ttl()).Scan(&conv, &user, &assistant, &prompt, &completed)
+			w.id, k.Agent, k.Session, k.Key, ttl()).Scan(&conv, &user, &assistant, &prompt, &completed)
 		if errors.Is(err, pgx.ErrNoRows) {
-			return fmt.Errorf("%w: %s turn %q of session %q", store.ErrUnknownTurn, agent, key, session)
+			return fmt.Errorf("%w: %s turn %q of session %q", store.ErrUnknownTurn, k.Agent, k.Key, k.Session)
 		}
 		if err != nil {
 			return err
 		}
 		if completed == nil {
-			out.Exchange, err = putExchange(ctx, tx, w.id, tree.NewExchange{ConversationID: conv,
-				User: tree.ExchangeText{ID: user, Text: prompt}, Assistant: []tree.ExchangeText{{ID: assistant, Text: text}}, RetentionAllowed: true})
+			out.Exchange, err = putExchange(ctx, tx, w.id, store.NewExchange{ConversationID: conv,
+				User: store.ExchangeText{ID: user, Text: prompt}, Assistant: []store.ExchangeText{{ID: assistant, Text: text}}, RetentionAllowed: true})
 			if err != nil {
 				return err
 			}
 			out.Outcome = store.ReplyCreated
-			_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5,completed_at=now() WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, w.id, agent, session, key, text)
+			_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5,completed_at=now() WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, w.id, k.Agent, k.Session, k.Key, text)
 			return err
 		}
 		out.Exchange = store.StoredExchange{UserMessageID: user, AssistantMessageIDs: []string{assistant}}
@@ -375,7 +374,7 @@ func (w *Workspace) CompleteTurn(ctx context.Context, k store.TurnKey, reply str
 		if _, err := tx.Exec(ctx, `UPDATE messages SET content=$3 WHERE workspace_id=$1 AND id=$2 AND role='assistant'`, w.id, assistant, text); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5 WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, w.id, agent, session, key, text)
+		_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5 WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, w.id, k.Agent, k.Session, k.Key, text)
 		return err
 	})
 	if err != nil {
@@ -802,7 +801,7 @@ func persist(ctx context.Context, tx pgx.Tx, workspace string, w store.Write) er
 }
 
 func nodeColumns(n tree.Node) (title, aliases, summary, entities string, err error) {
-	if title, err = tree.TextColumn(n.Title); err != nil {
+	if title, err = store.TextColumn(n.Title); err != nil {
 		return
 	}
 	if aliases, err = store.JSONColumn(n.Aliases); err != nil {
@@ -1084,7 +1083,7 @@ func (w *Workspace) Fail(ctx context.Context, item store.QueueItem, message stri
 			return err
 		}
 		state, wait := failState(attempts)
-		text, err := tree.TextColumn(jsstr.Slice(message, 0, 2000))
+		text, err := store.TextColumn(jsstr.Slice(message, 0, 2000))
 		if err != nil {
 			return fmt.Errorf("%w: %v", tree.ErrSchema, err)
 		}

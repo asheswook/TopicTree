@@ -1,9 +1,11 @@
 // Package store holds what the two knowledge tree stores (packages sqlite
-// and postgres) share, so that they encode, check and fail identically: the
-// storage types (messages, exchanges, queue items, turns, vectors), the
-// sentinel errors for upstream's DomainError codes, the column encodings
-// (JSONColumn, StoreVector, ReadVector, ISOTime, CosineDistance) and the pure
-// parts of upstream store.ts (row assembly for readSnapshot and
+// and postgres) share, so that they encode, check and fail identically:
+// Workspace, the one interface both stores' handles implement; the storage
+// types (messages, exchanges, queue items, turns, vectors) and the checks of
+// store inputs (CheckExchange, AgentTurn.Check, CheckReply); the sentinel
+// errors for upstream's DomainError codes; the column encodings (JSONColumn,
+// TextColumn, StoreVector, ReadVector, ISOTime, CosineDistance); and the
+// pure parts of upstream store.ts (row assembly for readSnapshot and
 // loadExchanges, the row diff of persist, forget images). It does no I/O.
 package store
 

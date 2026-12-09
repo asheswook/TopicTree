@@ -13,7 +13,7 @@ import (
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-func (f *fixture) exchange(x tree.NewExchange) store.StoredExchange {
+func (f *fixture) exchange(x store.NewExchange) store.StoredExchange {
 	f.t.Helper()
 	if x.ConversationID == "" {
 		x.ConversationID = f.conv
@@ -32,22 +32,22 @@ func testPutExchange(t *testing.T, b Backend) {
 	}
 	// The first exchange creates the workspace and starts at sequence 1;
 	// missing ids are assigned.
-	first := f.exchange(tree.NewExchange{
-		User:             tree.ExchangeText{Text: "Kafka 설정은?"},
-		Assistant:        []tree.ExchangeText{{Text: "브로커부터"}, {Text: "그다음 토픽"}},
+	first := f.exchange(store.NewExchange{
+		User:             store.ExchangeText{Text: "Kafka 설정은?"},
+		Assistant:        []store.ExchangeText{{Text: "브로커부터"}, {Text: "그다음 토픽"}},
 		RetentionAllowed: true,
 	})
 	if !first.Created || !first.Queued || first.Sequence != 1 || len(first.AssistantMessageIDs) != 2 || tree.CheckIDs(append([]string{first.UserMessageID}, first.AssistantMessageIDs...)...) != nil {
 		t.Errorf("first PutExchange = %+v", first)
 	}
 	userID, answerID := strings.ToUpper(tree.NewUUID()), tree.NewUUID()
-	second := f.exchange(tree.NewExchange{User: tree.ExchangeText{ID: userID, Text: "두 번째"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "답"}}})
+	second := f.exchange(store.NewExchange{User: store.ExchangeText{ID: userID, Text: "두 번째"}, Assistant: []store.ExchangeText{{ID: answerID, Text: "답"}}})
 	want := store.StoredExchange{UserMessageID: strings.ToLower(userID), AssistantMessageIDs: []string{answerID}, Sequence: 4, Created: true, Queued: true}
 	if diff := cmp.Diff(want, second); diff != "" {
 		t.Errorf("second PutExchange mismatch (-want +got):\n%s", diff)
 	}
 	// A retry writes nothing and reports the stored exchange.
-	again := f.exchange(tree.NewExchange{User: tree.ExchangeText{ID: userID, Text: "두 번째 (다시)"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "답"}}})
+	again := f.exchange(store.NewExchange{User: store.ExchangeText{ID: userID, Text: "두 번째 (다시)"}, Assistant: []store.ExchangeText{{ID: answerID, Text: "답"}}})
 	want.Created = false
 	if diff := cmp.Diff(want, again); diff != "" {
 		t.Errorf("retried PutExchange mismatch (-want +got):\n%s", diff)
@@ -79,15 +79,15 @@ func testPutExchange(t *testing.T, b Backend) {
 	// Rejections write nothing.
 	for _, c := range []struct {
 		name   string
-		x      tree.NewExchange
+		x      store.NewExchange
 		target error
 	}{
-		{"assistant id reused", tree.NewExchange{User: tree.ExchangeText{Text: "x"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "y"}}}, store.ErrInvalidSource},
-		{"user id is an answer", tree.NewExchange{User: tree.ExchangeText{ID: answerID, Text: "x"}}, store.ErrInvalidSource},
-		{"other conversation", tree.NewExchange{ConversationID: tree.NewUUID(), User: tree.ExchangeText{ID: userID, Text: "x"}}, store.ErrInvalidSource},
-		{"bad id", tree.NewExchange{User: tree.ExchangeText{ID: "nope", Text: "x"}}, tree.ErrSchema},
-		{"duplicate ids", tree.NewExchange{User: tree.ExchangeText{ID: answerID, Text: "x"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "y"}}}, tree.ErrSchema},
-		{"nul text", tree.NewExchange{User: tree.ExchangeText{Text: "a\x00b"}}, tree.ErrSchema},
+		{"assistant id reused", store.NewExchange{User: store.ExchangeText{Text: "x"}, Assistant: []store.ExchangeText{{ID: answerID, Text: "y"}}}, store.ErrInvalidSource},
+		{"user id is an answer", store.NewExchange{User: store.ExchangeText{ID: answerID, Text: "x"}}, store.ErrInvalidSource},
+		{"other conversation", store.NewExchange{ConversationID: tree.NewUUID(), User: store.ExchangeText{ID: userID, Text: "x"}}, store.ErrInvalidSource},
+		{"bad id", store.NewExchange{User: store.ExchangeText{ID: "nope", Text: "x"}}, tree.ErrSchema},
+		{"duplicate ids", store.NewExchange{User: store.ExchangeText{ID: answerID, Text: "x"}, Assistant: []store.ExchangeText{{ID: answerID, Text: "y"}}}, tree.ErrSchema},
+		{"nul text", store.NewExchange{User: store.ExchangeText{Text: "a\x00b"}}, tree.ErrSchema},
 	} {
 		x := c.x
 		if x.ConversationID == "" {
@@ -98,7 +98,7 @@ func testPutExchange(t *testing.T, b Backend) {
 		}
 	}
 	f.status(store.QueueStatus{Pending: 1, Claimed: 1})
-	if next := f.exchange(tree.NewExchange{User: tree.ExchangeText{Text: "세 번째"}}); next.Sequence != 6 {
+	if next := f.exchange(store.NewExchange{User: store.ExchangeText{Text: "세 번째"}}); next.Sequence != 6 {
 		t.Errorf("PutExchange after rejections: sequence %d, want 6", next.Sequence)
 	}
 }
@@ -115,7 +115,7 @@ func testConcurrentExchanges(t *testing.T, b Backend) {
 		conv := tree.NewUUID()
 		wg.Go(func() {
 			for range each {
-				x, err := f.s.PutExchange(f.ctx(), tree.NewExchange{ConversationID: conv, User: tree.ExchangeText{Text: "q"}, Assistant: []tree.ExchangeText{{Text: "a"}}, RetentionAllowed: true})
+				x, err := f.s.PutExchange(f.ctx(), store.NewExchange{ConversationID: conv, User: store.ExchangeText{Text: "q"}, Assistant: []store.ExchangeText{{Text: "a"}}, RetentionAllowed: true})
 				if err != nil {
 					errs[w] = err
 					return
@@ -124,7 +124,7 @@ func testConcurrentExchanges(t *testing.T, b Backend) {
 			}
 		})
 	}
-	other := g.exchange(tree.NewExchange{User: tree.ExchangeText{Text: "elsewhere"}})
+	other := g.exchange(store.NewExchange{User: store.ExchangeText{Text: "elsewhere"}})
 	wg.Wait()
 	if err := errors.Join(errs...); err != nil {
 		t.Fatalf("concurrent PutExchange: %v", err)

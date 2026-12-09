@@ -25,7 +25,7 @@ internal/jsstr        JS-parity string/number/JSON helpers (no deps)
 internal/tree/bm25    structure-bm25.ts                                                       → jsstr
 internal/tree         pure: types (schema.ts), Snapshot methods (Node, Live, Children, Members, …), rules,
                       candidates, clustering, RRF, selection, ApplyOps/Validate (core.ts),
-                      Forget (forget.ts), the wire schema and id checks, EmbedFunc            → jsstr, tree/bm25
+                      Forget (forget.ts), the wire schema, ids (NewUUID, CheckIDs, NameUUID)  → jsstr, tree/bm25
 internal/deliver      deliver.ts                                                              → tree, bm25, jsstr
 internal/workersai    Workers AI REST call (POST …/ai/run/{model}) and its envelope              (no deps)
 internal/clef         Clef: request body (clefBody), request/answer validation (ai.ts rawClef), the judge
@@ -245,7 +245,8 @@ The pure parts of `store.ts` live in package `store` and are shared: `AssembleSn
 assembly), `AssembleExchange` (loadExchanges per id), `CheckExpected`, `ApplyBatch` (evidence → texts → applyOps,
 error mapping), `PlanWrite` (drop step + `persist` as an ordered row diff), `ForgetTargets`, `ForgetImages`,
 `BatchResult`, and the shared column codec (`JSONColumn`, `StoreVector`, `ReadVector`, `ISOTime`,
-`CosineDistance`; `TextColumn` stays in `tree`, which uses it to validate exchanges and turns). Each store only
+`CosineDistance`, `TextColumn`), and the store inputs with their checks (`NewExchange`/`CheckExchange`,
+`AgentTurn`/`TurnKey` with `Check`, `CheckReply`). Each store only
 runs SQL.
 
 Schema mapping (`internal/postgres/schema.sql` is migration 064 with `IF NOT EXISTS`, no `assistant.` prefix;

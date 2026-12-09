@@ -9,7 +9,7 @@ import (
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-func (f *fixture) record(t tree.AgentTurn) store.PendingTurn {
+func (f *fixture) record(t store.AgentTurn) store.PendingTurn {
 	f.t.Helper()
 	got, err := f.s.RecordTurn(f.ctx(), t)
 	if err != nil {
@@ -18,9 +18,9 @@ func (f *fixture) record(t tree.AgentTurn) store.PendingTurn {
 	return got
 }
 
-func (f *fixture) complete(t tree.AgentTurn, reply string) store.CompletedTurn {
+func (f *fixture) complete(t store.AgentTurn, reply string) store.CompletedTurn {
 	f.t.Helper()
-	got, err := f.s.CompleteTurn(f.ctx(), store.TurnKey{Agent: t.Agent, Session: t.SessionID, Key: t.Key}, reply)
+	got, err := f.s.CompleteTurn(f.ctx(), t.TurnKey, reply)
 	if err != nil {
 		f.t.Fatalf("CompleteTurn(%s, %q): %v", t.Key, reply, err)
 	}
@@ -41,7 +41,7 @@ func (f *fixture) replyText(user string) string {
 // repeated replies (last before claim wins, else ignored).
 func testTurns(t *testing.T, b Backend) {
 	f := newFixture(t, b)
-	turn := tree.AgentTurn{Agent: "claude", SessionID: "session-1", Key: "prompt-1", Prompt: "Kafka 브로커는 몇 대?"}
+	turn := store.AgentTurn{TurnKey: store.TurnKey{Agent: "claude", Session: "session-1", Key: "prompt-1"}, Prompt: "Kafka 브로커는 몇 대?"}
 
 	pending := f.record(turn)
 	if pending.ConversationID != tree.ConversationID("claude", "session-1") || pending.Completed || tree.CheckIDs(pending.UserMessageID, pending.AssistantMessageID) != nil {
@@ -53,7 +53,7 @@ func testTurns(t *testing.T, b Backend) {
 		t.Errorf("RecordTurn again = %+v, want %+v", again, pending)
 	}
 	// Other sessions and agents are other turns in other conversations.
-	other := f.record(tree.AgentTurn{Agent: "codex", SessionID: "session-1", Key: "prompt-1", Prompt: "x"})
+	other := f.record(store.AgentTurn{TurnKey: store.TurnKey{Agent: "codex", Session: "session-1", Key: "prompt-1"}, Prompt: "x"})
 	if other.ConversationID == pending.ConversationID || other.UserMessageID == pending.UserMessageID {
 		t.Errorf("codex turn shares ids with the claude turn: %+v", other)
 	}
@@ -71,7 +71,7 @@ func testTurns(t *testing.T, b Backend) {
 	}
 	f.status(store.QueueStatus{Pending: 1})
 	// A completed turn keeps its prompt and reports Completed.
-	if again := f.record(tree.AgentTurn{Agent: "claude", SessionID: "session-1", Key: "prompt-1", Prompt: "changed"}); !again.Completed || again.UserMessageID != pending.UserMessageID {
+	if again := f.record(store.AgentTurn{TurnKey: store.TurnKey{Agent: "claude", Session: "session-1", Key: "prompt-1"}, Prompt: "changed"}); !again.Completed || again.UserMessageID != pending.UserMessageID {
 		t.Errorf("RecordTurn after completion = %+v", again)
 	}
 
@@ -113,12 +113,12 @@ func testTurns(t *testing.T, b Backend) {
 	}
 	for _, c := range []struct {
 		name string
-		turn tree.AgentTurn
+		turn store.AgentTurn
 	}{
-		{"empty prompt", tree.AgentTurn{Agent: "claude", SessionID: "s", Key: "k", Prompt: "  "}},
-		{"no key", tree.AgentTurn{Agent: "claude", SessionID: "s", Prompt: "x"}},
-		{"bad agent", tree.AgentTurn{Agent: "Claude Code", SessionID: "s", Key: "k", Prompt: "x"}},
-		{"nul prompt", tree.AgentTurn{Agent: "claude", SessionID: "s", Key: "k", Prompt: "a\x00b"}},
+		{"empty prompt", store.AgentTurn{TurnKey: store.TurnKey{Agent: "claude", Session: "s", Key: "k"}, Prompt: "  "}},
+		{"no key", store.AgentTurn{TurnKey: store.TurnKey{Agent: "claude", Session: "s"}, Prompt: "x"}},
+		{"bad agent", store.AgentTurn{TurnKey: store.TurnKey{Agent: "Claude Code", Session: "s", Key: "k"}, Prompt: "x"}},
+		{"nul prompt", store.AgentTurn{TurnKey: store.TurnKey{Agent: "claude", Session: "s", Key: "k"}, Prompt: "a\x00b"}},
 	} {
 		if _, err := f.s.RecordTurn(f.ctx(), c.turn); !errors.Is(err, tree.ErrSchema) {
 			t.Errorf("RecordTurn(%s) error = %v, want ErrSchema", c.name, err)
@@ -137,10 +137,10 @@ func testTurns(t *testing.T, b Backend) {
 // recording the key again starts a new turn.
 func testTurnTTL(t *testing.T, b Backend) {
 	f := newFixture(t, b)
-	turn := tree.AgentTurn{Agent: "codex", SessionID: "s", Key: "turn-1", Prompt: "old question"}
+	turn := store.AgentTurn{TurnKey: store.TurnKey{Agent: "codex", Session: "s", Key: "turn-1"}, Prompt: "old question"}
 	first := f.record(turn)
 	f.rewind(store.TurnTTL + time.Minute)
-	if _, err := f.s.CompleteTurn(f.ctx(), store.TurnKey{Agent: turn.Agent, Session: turn.SessionID, Key: turn.Key}, "late"); !errors.Is(err, store.ErrUnknownTurn) {
+	if _, err := f.s.CompleteTurn(f.ctx(), turn.TurnKey, "late"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn after the TTL error = %v, want ErrUnknownTurn", err)
 	}
 	again := f.record(turn)

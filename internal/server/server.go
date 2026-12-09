@@ -289,9 +289,9 @@ func (s *Server) exchanges(w http.ResponseWriter, r *http.Request, sp *space) er
 	if strings.TrimSpace(req.User.Text) == "" {
 		return badRequest("user.text is empty")
 	}
-	x := tree.NewExchange{ConversationID: req.ConversationID, User: tree.ExchangeText(req.User), RetentionAllowed: req.RetentionAllowed == nil || *req.RetentionAllowed}
+	x := store.NewExchange{ConversationID: req.ConversationID, User: store.ExchangeText(req.User), RetentionAllowed: req.RetentionAllowed == nil || *req.RetentionAllowed}
 	for _, a := range req.Assistant {
-		x.Assistant = append(x.Assistant, tree.ExchangeText(a))
+		x.Assistant = append(x.Assistant, store.ExchangeText(a))
 	}
 	stored, err := sp.ws.PutExchange(r.Context(), x)
 	if err != nil {
@@ -344,7 +344,7 @@ func (s *Server) turns(w http.ResponseWriter, r *http.Request, sp *space) error 
 	if req.MaxBytes < 0 {
 		return badRequest("max_bytes is negative")
 	}
-	pending, err := sp.ws.RecordTurn(r.Context(), tree.AgentTurn{Agent: req.Agent, SessionID: req.SessionID, Key: req.TurnKey, Prompt: req.Prompt})
+	pending, err := sp.ws.RecordTurn(r.Context(), store.AgentTurn{TurnKey: store.TurnKey{Agent: req.Agent, Session: req.SessionID, Key: req.TurnKey}, Prompt: req.Prompt})
 	if err != nil {
 		return err
 	}

@@ -12,7 +12,6 @@ import (
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
-	"github.com/asheswook/topictree/internal/tree"
 )
 
 // flakyMemo fails the first ReadMemo after holding it until released.
@@ -43,7 +42,7 @@ func TestDrainRecoversFromMemoError(t *testing.T) {
 		}
 		defer st.Close()
 		ws := &flakyMemo{Workspace: handle(t, st, workspace), entered: make(chan struct{}), release: make(chan struct{})}
-		if _, err := ws.PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: "How do I configure the Kafka cluster brokers?"}, Assistant: []tree.ExchangeText{{Text: "answer"}}, RetentionAllowed: true}); err != nil {
+		if _, err := ws.PutExchange(ctx, store.NewExchange{ConversationID: conversation, User: store.ExchangeText{Text: "How do I configure the Kafka cluster brokers?"}, Assistant: []store.ExchangeText{{Text: "answer"}}, RetentionAllowed: true}); err != nil {
 			t.Fatal(err)
 		}
 		srv, err := New(func(string) (store.Workspace, error) { return ws, nil }, st.QueuedWorkspaces, token)
