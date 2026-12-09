@@ -10,6 +10,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -35,7 +36,7 @@ func (f *fixture) ctx() context.Context { return f.t.Context() }
 
 // put stores m in the fixture's workspace, filling id, conversation and the
 // next sequence when they are zero.
-func (f *fixture) put(m tree.Message) string {
+func (f *fixture) put(m store.Message) string {
 	f.t.Helper()
 	if m.ID == "" {
 		m.ID = tree.NewUUID()
@@ -56,12 +57,12 @@ func (f *fixture) put(m tree.Message) string {
 
 // user stores a retained real user message.
 func (f *fixture) user(content string) string {
-	return f.put(tree.Message{Role: tree.RoleUser, Content: content, RetentionAllowed: true})
+	return f.put(store.Message{Role: tree.RoleUser, Content: content, RetentionAllowed: true})
 }
 
 // answer stores an assistant message answering user explicitly.
 func (f *fixture) answer(user, content string, retained bool) string {
-	return f.put(tree.Message{Role: tree.RoleAssistant, Content: content, RetentionAllowed: retained, ResponseTo: &user})
+	return f.put(store.Message{Role: tree.RoleAssistant, Content: content, RetentionAllowed: retained, ResponseTo: &user})
 }
 
 func (f *fixture) snapshot() tree.Snapshot {
@@ -110,7 +111,7 @@ func (f *fixture) apply(user string, ops []tree.Op, expected map[string]int) (tr
 	if err != nil {
 		f.t.Fatalf("ApplyOps: %v", err)
 	}
-	if diff := cmp.Diff(tree.BatchResult(want), got, cmpopts.EquateEmpty()); diff != "" {
+	if diff := cmp.Diff(store.BatchResult(want), got, cmpopts.EquateEmpty()); diff != "" {
 		f.t.Errorf("ApplyOps result mismatch (-want +got):\n%s", diff)
 	}
 	f.checkSnapshot(prev, want.State)
@@ -172,7 +173,7 @@ func checkOpRow(t *testing.T, row OpRow, op string, user *string, before, after 
 		got  json.RawMessage
 		want any
 	}{{"before", row.Before, before}, {"after", row.After, after}} {
-		w, err := tree.JSONColumn(side.want)
+		w, err := store.JSONColumn(side.want)
 		if err != nil {
 			t.Fatalf("encode %s: %v", side.name, err)
 		}

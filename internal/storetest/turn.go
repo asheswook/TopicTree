@@ -5,10 +5,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-func (f *fixture) record(t tree.AgentTurn) tree.PendingTurn {
+func (f *fixture) record(t tree.AgentTurn) store.PendingTurn {
 	f.t.Helper()
 	got, err := f.s.RecordTurn(f.ctx(), f.ws, t)
 	if err != nil {
@@ -17,7 +18,7 @@ func (f *fixture) record(t tree.AgentTurn) tree.PendingTurn {
 	return got
 }
 
-func (f *fixture) complete(t tree.AgentTurn, reply string) tree.CompletedTurn {
+func (f *fixture) complete(t tree.AgentTurn, reply string) store.CompletedTurn {
 	f.t.Helper()
 	got, err := f.s.CompleteTurn(f.ctx(), f.ws, t.Agent, t.SessionID, t.Key, reply)
 	if err != nil {
@@ -56,11 +57,11 @@ func testTurns(t *testing.T, b Backend) {
 	if other.ConversationID == pending.ConversationID || other.UserMessageID == pending.UserMessageID {
 		t.Errorf("codex turn shares ids with the claude turn: %+v", other)
 	}
-	f.status(tree.QueueStatus{})
+	f.status(store.QueueStatus{})
 
 	// The first reply stores the exchange and queues it.
 	done := f.complete(turn, "세 대")
-	if done.Outcome != tree.ReplyCreated || !done.Exchange.Created || !done.Exchange.Queued || done.Exchange.UserMessageID != pending.UserMessageID ||
+	if done.Outcome != store.ReplyCreated || !done.Exchange.Created || !done.Exchange.Queued || done.Exchange.UserMessageID != pending.UserMessageID ||
 		len(done.Exchange.AssistantMessageIDs) != 1 || done.Exchange.AssistantMessageIDs[0] != pending.AssistantMessageID {
 		t.Fatalf("first CompleteTurn = %+v", done)
 	}
@@ -68,24 +69,24 @@ func testTurns(t *testing.T, b Backend) {
 	if err != nil || !src[0].Allowed || *src[0].ConversationID != pending.ConversationID || src[0].Messages[0].Text != turn.Prompt {
 		t.Fatalf("ReadSources = %+v, %v", src, err)
 	}
-	f.status(tree.QueueStatus{Pending: 1})
+	f.status(store.QueueStatus{Pending: 1})
 	// A completed turn keeps its prompt and reports Completed.
 	if again := f.record(tree.AgentTurn{Agent: "claude", SessionID: "session-1", Key: "prompt-1", Prompt: "changed"}); !again.Completed || again.UserMessageID != pending.UserMessageID {
 		t.Errorf("RecordTurn after completion = %+v", again)
 	}
 
 	// While the item is pending, a later reply (a Stop continuation) wins.
-	if got := f.complete(turn, "세 대, min.insync.replicas=2"); got.Outcome != tree.ReplyUpdated || got.Exchange.Created || !got.Exchange.Queued || got.Exchange.Sequence != done.Exchange.Sequence {
+	if got := f.complete(turn, "세 대, min.insync.replicas=2"); got.Outcome != store.ReplyUpdated || got.Exchange.Created || !got.Exchange.Queued || got.Exchange.Sequence != done.Exchange.Sequence {
 		t.Errorf("second CompleteTurn = %+v", got)
 	}
 	if got := f.replyText(pending.UserMessageID); got != "세 대, min.insync.replicas=2" {
 		t.Errorf("answer after update = %q", got)
 	}
-	f.status(tree.QueueStatus{Pending: 1})
+	f.status(store.QueueStatus{Pending: 1})
 
 	// Once claimed, replies are ignored.
 	item := f.mustClaim(pending.UserMessageID)
-	if got := f.complete(turn, "late"); got.Outcome != tree.ReplyIgnored || got.Exchange.Created {
+	if got := f.complete(turn, "late"); got.Outcome != store.ReplyIgnored || got.Exchange.Created {
 		t.Errorf("CompleteTurn while claimed = %+v", got)
 	}
 	// Grown and back to pending (a failed step after an applied batch):
@@ -99,7 +100,7 @@ func testTurns(t *testing.T, b Backend) {
 	if _, err := f.s.Fail(f.ctx(), f.ws, item.UserMessageID, item.ClaimID, "boom"); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.complete(turn, "later still"); got.Outcome != tree.ReplyIgnored {
+	if got := f.complete(turn, "later still"); got.Outcome != store.ReplyIgnored {
 		t.Errorf("CompleteTurn after growth = %+v", got)
 	}
 	if got := f.replyText(pending.UserMessageID); got != "세 대, min.insync.replicas=2" {
@@ -107,7 +108,7 @@ func testTurns(t *testing.T, b Backend) {
 	}
 
 	// Unknown turns, bad fields.
-	if _, err := f.s.CompleteTurn(f.ctx(), f.ws, "claude", "session-1", "never", "x"); !errors.Is(err, tree.ErrUnknownTurn) {
+	if _, err := f.s.CompleteTurn(f.ctx(), f.ws, "claude", "session-1", "never", "x"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn(unknown) error = %v, want ErrUnknownTurn", err)
 	}
 	for _, c := range []struct {
@@ -130,27 +131,27 @@ func testTurns(t *testing.T, b Backend) {
 		t.Errorf("CompleteTurn(empty reply) error = %v, want ErrSchema", err)
 	}
 	// An unknown workspace has no turns.
-	if _, err := f.s.CompleteTurn(f.ctx(), tree.NewUUID(), "claude", "session-1", "prompt-1", "x"); !errors.Is(err, tree.ErrUnknownTurn) {
+	if _, err := f.s.CompleteTurn(f.ctx(), tree.NewUUID(), "claude", "session-1", "prompt-1", "x"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn(other workspace) error = %v, want ErrUnknownTurn", err)
 	}
 }
 
-// Turns older than tree.TurnTTL are dropped: a reply finds nothing, and
+// Turns older than store.TurnTTL are dropped: a reply finds nothing, and
 // recording the key again starts a new turn.
 func testTurnTTL(t *testing.T, b Backend) {
 	f := newFixture(t, b)
 	turn := tree.AgentTurn{Agent: "codex", SessionID: "s", Key: "turn-1", Prompt: "old question"}
 	first := f.record(turn)
-	f.rewind(tree.TurnTTL + time.Minute)
-	if _, err := f.s.CompleteTurn(f.ctx(), f.ws, turn.Agent, turn.SessionID, turn.Key, "late"); !errors.Is(err, tree.ErrUnknownTurn) {
+	f.rewind(store.TurnTTL + time.Minute)
+	if _, err := f.s.CompleteTurn(f.ctx(), f.ws, turn.Agent, turn.SessionID, turn.Key, "late"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn after the TTL error = %v, want ErrUnknownTurn", err)
 	}
 	again := f.record(turn)
 	if again.UserMessageID == first.UserMessageID || again.ConversationID != first.ConversationID {
 		t.Errorf("RecordTurn after the TTL = %+v, want a new turn in the same conversation as %+v", again, first)
 	}
-	if got := f.complete(turn, "answer"); got.Outcome != tree.ReplyCreated {
+	if got := f.complete(turn, "answer"); got.Outcome != store.ReplyCreated {
 		t.Errorf("CompleteTurn = %+v", got)
 	}
-	f.status(tree.QueueStatus{Pending: 1})
+	f.status(store.QueueStatus{Pending: 1})
 }

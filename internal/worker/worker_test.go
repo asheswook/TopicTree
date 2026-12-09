@@ -16,6 +16,7 @@ import (
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -37,10 +38,10 @@ func openStore(t *testing.T, texts ...string) *sqlite.Store {
 	t.Cleanup(func() { s.Close() })
 	for i, text := range texts {
 		u, a := id(1000+i), id(2000+i)
-		if err := s.PutMessage(ctx, workspace, tree.Message{ID: u, ConversationID: conversation, Role: tree.RoleUser, Sequence: 10 + 2*i, Content: text, RetentionAllowed: true}); err != nil {
+		if err := s.PutMessage(ctx, workspace, store.Message{ID: u, ConversationID: conversation, Role: tree.RoleUser, Sequence: 10 + 2*i, Content: text, RetentionAllowed: true}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.PutMessage(ctx, workspace, tree.Message{ID: a, ConversationID: conversation, Role: tree.RoleAssistant, Sequence: 11 + 2*i, Content: "답변 " + text, RetentionAllowed: true, ResponseTo: new(u)}); err != nil {
+		if err := s.PutMessage(ctx, workspace, store.Message{ID: a, ConversationID: conversation, Role: tree.RoleAssistant, Sequence: 11 + 2*i, Content: "답변 " + text, RetentionAllowed: true, ResponseTo: new(u)}); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := s.Enqueue(ctx, workspace, u); err != nil {
@@ -123,7 +124,7 @@ type staleOnce struct {
 
 func (s *staleOnce) ApplyOps(ctx context.Context, ws string, req tree.ApplyRequest) (tree.ApplyResult, error) {
 	if s.failed.CompareAndSwap(false, true) {
-		return tree.ApplyResult{}, tree.ErrStaleRevision
+		return tree.ApplyResult{}, store.ErrStaleRevision
 	}
 	return s.Store.ApplyOps(ctx, ws, req)
 }
@@ -202,9 +203,9 @@ type countingClaims struct {
 	n atomic.Int32
 }
 
-func (c *countingClaims) ClaimNext(context.Context, string) (tree.QueueItem, bool, error) {
+func (c *countingClaims) ClaimNext(context.Context, string) (store.QueueItem, bool, error) {
 	c.n.Add(1)
-	return tree.QueueItem{}, false, nil
+	return store.QueueItem{}, false, nil
 }
 
 func (c *countingClaims) TreeVersion(context.Context, string) (string, error) { return "0:0", nil }

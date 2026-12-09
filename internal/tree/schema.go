@@ -177,18 +177,6 @@ type EmbedItem struct {
 	SHA256 string `json:"sha256"`
 }
 
-type StoredVector struct {
-	ID     string    `json:"id"`
-	SHA256 string    `json:"sha256"`
-	Vector []float64 `json:"vector"`
-}
-
-type EmbedResult struct {
-	Stored  []string `json:"stored"`
-	Stale   []string `json:"stale"`
-	EmbedMS float64  `json:"embed_ms"`
-}
-
 type Turn struct {
 	Role string `json:"role"`
 	Text string `json:"text"`
@@ -231,20 +219,4 @@ type ExchangeSource struct {
 	Sequence       *int            `json:"sequence"`
 	Allowed        bool            `json:"allowed"`
 	Messages       []SourceMessage `json:"messages"`
-}
-
-type QueueItem struct {
-	UserMessageID  string `json:"user_message_id"`
-	ConversationID string `json:"conversation_id"`
-	Sequence       int    `json:"sequence"`
-	Attempts       int    `json:"attempts"`
-	ClaimID        string `json:"claim_id"`
-	ClaimedUntil   string `json:"claimed_until"`
-}
-
-type QueueStatus struct {
-	Pending int `json:"pending"`
-	Claimed int `json:"claimed"`
-	Done    int `json:"done"`
-	Parked  int `json:"parked"`
 }

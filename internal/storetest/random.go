@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -60,7 +61,7 @@ func (g *generator) run(steps int) {
 			if !ok {
 				t.Fatalf("step %d: generator built an out-of-schema batch: %v", step, err)
 			}
-			got := g.f.rejectErr(u, ops, nil, tree.ErrInvalidOperation)
+			got := g.f.rejectErr(u, ops, nil, store.ErrInvalidOperation)
 			if ge, ok := errors.AsType[*tree.Error](got); !ok || ge.Code != e.Code {
 				t.Errorf("step %d: store error %v, pure error %v", step, got, err)
 			}
@@ -94,9 +95,9 @@ func (g *generator) exchange() string {
 		g.words++
 		words[i] = fmt.Sprintf("w%d", g.words)
 	}
-	u := g.f.put(tree.Message{ID: g.uuid(), Role: tree.RoleUser, Content: strings.Join(words, " "), RetentionAllowed: true})
+	u := g.f.put(store.Message{ID: g.uuid(), Role: tree.RoleUser, Content: strings.Join(words, " "), RetentionAllowed: true})
 	if g.rnd.IntN(3) > 0 {
-		g.answers[u] = g.f.put(tree.Message{ID: g.uuid(), Role: tree.RoleAssistant, Content: "re " + strings.Join(words[2:], " "), RetentionAllowed: true, ResponseTo: &u})
+		g.answers[u] = g.f.put(store.Message{ID: g.uuid(), Role: tree.RoleAssistant, Content: "re " + strings.Join(words[2:], " "), RetentionAllowed: true, ResponseTo: &u})
 	}
 	return u
 }
@@ -255,7 +256,7 @@ func (g *generator) forget(prev tree.Snapshot) {
 	if err != nil {
 		t.Fatalf("Forget: %v", err)
 	}
-	if diff := cmp.Diff(tree.ForgetResult{Touched: want.Touched, Removed: tree.Unique(want.Removed)}, got, cmpopts.EquateEmpty()); diff != "" {
+	if diff := cmp.Diff(store.ForgetResult{Touched: want.Touched, Removed: tree.Unique(want.Removed)}, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("Forget result mismatch (-want +got):\n%s", diff)
 	}
 	g.f.checkSnapshot(prev, want.State)
@@ -263,6 +264,6 @@ func (g *generator) forget(prev tree.Snapshot) {
 	if len(rows) != 1 {
 		t.Fatalf("Forget wrote %d op rows, want 1", len(rows))
 	}
-	before, after := tree.ForgetImages(prev, want, targets)
+	before, after := store.ForgetImages(prev, want, targets)
 	checkOpRow(t, rows[0], "forget", nil, before, after)
 }

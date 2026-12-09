@@ -124,9 +124,9 @@ func (noJudge) Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
 	return tree.ClefRaw{}, errors.New("judge: none")
 }
 
-// store is what serve needs from a store: the server's and the supervisor's
+// storeDB is what serve needs from a store: the server's and the supervisor's
 // method sets.
-type store interface {
+type storeDB interface {
 	server.Store
 	worker.QueueStore
 }
@@ -134,7 +134,7 @@ type store interface {
 // openStore opens the database named by dsn. The caller bounds closeStore.
 //
 //nolint:ireturn // picks sqlite or postgres from the DSN at run time
-func openStore(ctx context.Context, dsn string) (s store, closeStore func(), err error) {
+func openStore(ctx context.Context, dsn string) (s storeDB, closeStore func(), err error) {
 	switch {
 	case strings.HasPrefix(dsn, "sqlite://"):
 		path := strings.TrimPrefix(dsn, "sqlite://")

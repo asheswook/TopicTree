@@ -8,6 +8,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -18,15 +19,15 @@ func testReadSources(t *testing.T, b Backend) {
 	u1 := f.user(long)
 	a1 := f.answer(u1, "answer one", true)
 	f.answer(u1, "not retained", false)
-	u2 := f.put(tree.Message{Role: tree.RoleUser, TaskID: &task, Content: "task question", RetentionAllowed: true})
-	a3 := f.put(tree.Message{Role: tree.RoleAssistant, TaskID: &task, Content: "task answer", RetentionAllowed: true})
-	synthetic := f.put(tree.Message{Role: tree.RoleUser, TaskID: &task, Content: "synthetic", Synthetic: true, RetentionAllowed: true})
-	a4 := f.put(tree.Message{Role: tree.RoleAssistant, TaskID: &task, Content: "after synthetic", RetentionAllowed: true})
-	u3 := f.put(tree.Message{Role: tree.RoleUser, TaskID: &task, Content: "next task question", RetentionAllowed: true})
-	a5 := f.put(tree.Message{Role: tree.RoleAssistant, TaskID: &task, Content: "next task answer", RetentionAllowed: true})
-	a6 := f.put(tree.Message{Role: tree.RoleAssistant, Content: "applied", RetentionAllowed: true, AppliedUserIDs: []string{u1}})
-	f.put(tree.Message{Role: tree.RoleAssistant, ConversationID: tree.NewUUID(), Content: "other conversation", RetentionAllowed: true, ResponseTo: &u1})
-	denied := f.put(tree.Message{Role: tree.RoleUser, Content: "denied"})
+	u2 := f.put(store.Message{Role: tree.RoleUser, TaskID: &task, Content: "task question", RetentionAllowed: true})
+	a3 := f.put(store.Message{Role: tree.RoleAssistant, TaskID: &task, Content: "task answer", RetentionAllowed: true})
+	synthetic := f.put(store.Message{Role: tree.RoleUser, TaskID: &task, Content: "synthetic", Synthetic: true, RetentionAllowed: true})
+	a4 := f.put(store.Message{Role: tree.RoleAssistant, TaskID: &task, Content: "after synthetic", RetentionAllowed: true})
+	u3 := f.put(store.Message{Role: tree.RoleUser, TaskID: &task, Content: "next task question", RetentionAllowed: true})
+	a5 := f.put(store.Message{Role: tree.RoleAssistant, TaskID: &task, Content: "next task answer", RetentionAllowed: true})
+	a6 := f.put(store.Message{Role: tree.RoleAssistant, Content: "applied", RetentionAllowed: true, AppliedUserIDs: []string{u1}})
+	f.put(store.Message{Role: tree.RoleAssistant, ConversationID: tree.NewUUID(), Content: "other conversation", RetentionAllowed: true, ResponseTo: &u1})
+	denied := f.put(store.Message{Role: tree.RoleUser, Content: "denied"})
 	f.answer(denied, "answer to denied", true)
 	missing := tree.NewUUID()
 
@@ -130,7 +131,7 @@ func testApplyRejections(t *testing.T, b Backend) {
 	u1 := f.user("the quick brown fox")
 	u2 := f.user("jumps over the lazy dog")
 	a2 := f.answer(u2, "an answer to two", true)
-	synthetic := f.put(tree.Message{Role: tree.RoleUser, Content: "synthetic", Synthetic: true, RetentionAllowed: true})
+	synthetic := f.put(store.Message{Role: tree.RoleUser, Content: "synthetic", Synthetic: true, RetentionAllowed: true})
 	A := tree.NewUUID()
 	res, _ := f.apply(u1, []tree.Op{createNode(A, "Fox", nil), attach(A, u1)}, nil)
 	rev := res.Revisions[A]
@@ -138,21 +139,21 @@ func testApplyRejections(t *testing.T, b Backend) {
 
 	t.Run("stale_revision", func(t *testing.T) {
 		f.t = t
-		f.reject(u2, []tree.Op{title}, map[string]int{A: rev + 1}, tree.ErrStaleRevision)
-		f.reject(u2, []tree.Op{title}, map[string]int{tree.NewUUID(): 0}, tree.ErrStaleRevision)
+		f.reject(u2, []tree.Op{title}, map[string]int{A: rev + 1}, store.ErrStaleRevision)
+		f.reject(u2, []tree.Op{title}, map[string]int{tree.NewUUID(): 0}, store.ErrStaleRevision)
 	})
 	t.Run("invalid_source", func(t *testing.T) {
 		f.t = t
 		for _, id := range []string{a2, synthetic, tree.NewUUID()} {
-			f.reject(id, []tree.Op{title}, nil, tree.ErrInvalidSource)
+			f.reject(id, []tree.Op{title}, nil, store.ErrInvalidSource)
 		}
 	})
 	t.Run("invalid_evidence", func(t *testing.T) {
 		f.t = t
 		// a2 belongs to exchange u2, not u1.
-		f.reject(u1, []tree.Op{patch(A, fact("x", u1, a2, "answer"))}, nil, tree.ErrInvalidEvidence)
-		f.reject(u1, []tree.Op{patch(A, fact("x", tree.NewUUID(), u1, "quick"))}, nil, tree.ErrInvalidEvidence)
-		f.reject(u1, []tree.Op{patch(A, fact("x", synthetic, synthetic, "synthetic"))}, nil, tree.ErrInvalidEvidence)
+		f.reject(u1, []tree.Op{patch(A, fact("x", u1, a2, "answer"))}, nil, store.ErrInvalidEvidence)
+		f.reject(u1, []tree.Op{patch(A, fact("x", tree.NewUUID(), u1, "quick"))}, nil, store.ErrInvalidEvidence)
+		f.reject(u1, []tree.Op{patch(A, fact("x", synthetic, synthetic, "synthetic"))}, nil, store.ErrInvalidEvidence)
 	})
 	t.Run("invalid_operation", func(t *testing.T) {
 		f.t = t
@@ -167,7 +168,7 @@ func testApplyRejections(t *testing.T, b Backend) {
 			{u2, []tree.Op{patch(A, fact("x", u2, u2, "lazy"))}, "invalid_or_future_evidence"},
 			{u2, []tree.Op{drop(A)}, "drop_nonempty_node"},
 		} {
-			err := f.rejectErr(c.user, c.ops, nil, tree.ErrInvalidOperation)
+			err := f.rejectErr(c.user, c.ops, nil, store.ErrInvalidOperation)
 			if e, ok := errors.AsType[*tree.Error](err); !ok || e.Code != c.code {
 				t.Errorf("ApplyOps(%s) error = %v, want *tree.Error %s", c.ops[0].Op, err, c.code)
 			}
@@ -195,15 +196,15 @@ func testQuoteRetention(t *testing.T, b Backend) {
 	A := tree.NewUUID()
 	f.apply(u1, []tree.Op{createNode(A, "Text", nil), attach(A, u1)}, nil)
 
-	f.reject(u1, []tree.Op{patch(A, fact("x", u1, dropped, "dropped"))}, nil, tree.ErrInvalidEvidence)
+	f.reject(u1, []tree.Op{patch(A, fact("x", u1, dropped, "dropped"))}, nil, store.ErrInvalidEvidence)
 	f.apply(u1, []tree.Op{patch(A, fact("x", u1, kept, "kept"))}, nil)
 
 	// A user message whose retention is denied can be owned but not quoted.
-	denied := f.put(tree.Message{Role: tree.RoleUser, Content: "denied text"})
+	denied := f.put(store.Message{Role: tree.RoleUser, Content: "denied text"})
 	f.apply(denied, []tree.Op{attach(A, denied)}, nil)
-	f.reject(denied, []tree.Op{patch(A, fact("x", denied, denied, "denied"))}, nil, tree.ErrInvalidEvidence)
+	f.reject(denied, []tree.Op{patch(A, fact("x", denied, denied, "denied"))}, nil, store.ErrInvalidEvidence)
 	// Every quote of a batch is checked, including one a later op removes.
-	f.reject(u1, []tree.Op{patch(A, fact("y", u1, u1, "missing")), {Op: "set_summary", NodeID: A, Facts: []tree.Fact{}}}, nil, tree.ErrInvalidOperation)
+	f.reject(u1, []tree.Op{patch(A, fact("y", u1, u1, "missing")), {Op: "set_summary", NodeID: A, Facts: []tree.Fact{}}}, nil, store.ErrInvalidOperation)
 }
 
 func testDropNodeCascade(t *testing.T, b Backend) {
@@ -279,7 +280,7 @@ func testDescendantDepth(t *testing.T, b Backend) {
 func testOpsAppendOnly(t *testing.T, b Backend) {
 	f := newFixture(t, b)
 	u1 := f.user("log me")
-	synthetic := f.put(tree.Message{Role: tree.RoleUser, Content: "synthetic", Synthetic: true})
+	synthetic := f.put(store.Message{Role: tree.RoleUser, Content: "synthetic", Synthetic: true})
 	A := tree.NewUUID()
 	f.apply(u1, []tree.Op{createNode(A, "A", nil), attach(A, u1)}, nil)
 	rows, s := f.ops(), f.snapshot()

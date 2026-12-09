@@ -17,6 +17,7 @@ import (
 	"sync/atomic"
 
 	"github.com/asheswook/topictree/internal/retrieval"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 	"github.com/asheswook/topictree/internal/worker"
 )
@@ -29,12 +30,12 @@ const DefaultMaxBody = 1 << 20
 //
 //nolint:interfacebloat // the handlers' whole store method set; both stores implement all of it
 type Store interface {
-	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (tree.StoredExchange, error)
-	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (tree.PendingTurn, error)
-	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (tree.CompletedTurn, error)
+	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (store.StoredExchange, error)
+	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (store.PendingTurn, error)
+	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (store.CompletedTurn, error)
 	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
-	Forget(ctx context.Context, workspace string, ids []string) (tree.ForgetResult, error)
-	QueueStatus(ctx context.Context, workspace string) (tree.QueueStatus, error)
+	Forget(ctx context.Context, workspace string, ids []string) (store.ForgetResult, error)
+	QueueStatus(ctx context.Context, workspace string) (store.QueueStatus, error)
 	RequeueParked(ctx context.Context, workspace string) (int, error)
 	ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error)
 }
@@ -149,11 +150,11 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		status = http.StatusRequestEntityTooLarge
 	case errors.Is(err, errBadRequest), errors.Is(err, tree.ErrSchema):
 		status = http.StatusBadRequest
-	case errors.Is(err, errNotFound), errors.Is(err, tree.ErrUnknownTurn):
+	case errors.Is(err, errNotFound), errors.Is(err, store.ErrUnknownTurn):
 		status = http.StatusNotFound
-	case errors.Is(err, tree.ErrInvalidSource), errors.Is(err, tree.ErrInvalidEvidence),
-		errors.Is(err, tree.ErrInvalidOperation), errors.Is(err, tree.ErrStaleRevision),
-		errors.Is(err, tree.ErrStaleClaim):
+	case errors.Is(err, store.ErrInvalidSource), errors.Is(err, store.ErrInvalidEvidence),
+		errors.Is(err, store.ErrInvalidOperation), errors.Is(err, store.ErrStaleRevision),
+		errors.Is(err, store.ErrStaleClaim):
 		status = http.StatusConflict
 	default:
 		s.log().Error("http.failed", "method", r.Method, "path", r.URL.Path, "error", err.Error())
@@ -302,7 +303,7 @@ func (s *Server) exchanges(w http.ResponseWriter, r *http.Request, workspace str
 	return nil
 }
 
-func newExchangeResponse(x tree.StoredExchange) exchangeResponse {
+func newExchangeResponse(x store.StoredExchange) exchangeResponse {
 	ids := x.AssistantMessageIDs
 	if ids == nil {
 		ids = []string{}
@@ -355,12 +356,12 @@ type replyRequest struct {
 }
 
 type replyResponse struct {
-	Outcome tree.ReplyOutcome `json:"outcome"`
+	Outcome store.ReplyOutcome `json:"outcome"`
 	exchangeResponse
 }
 
 // reply completes a recorded turn with the assistant's reply (the adapters'
-// record call). It is idempotent; see tree.ReplyOutcome for what a repeated
+// record call). It is idempotent; see store.ReplyOutcome for what a repeated
 // reply does.
 func (s *Server) reply(w http.ResponseWriter, r *http.Request, workspace string) error {
 	var req replyRequest
@@ -371,7 +372,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, workspace string)
 	if err != nil {
 		return err
 	}
-	if done.Outcome == tree.ReplyCreated && s.Growth {
+	if done.Outcome == store.ReplyCreated && s.Growth {
 		s.Workers.Wake(workspace)
 	}
 	status := http.StatusOK
@@ -410,7 +411,7 @@ func (s *Server) forget(w http.ResponseWriter, r *http.Request, workspace string
 // ---------- status and requeue ----------
 
 type statusResponse struct {
-	Queue tree.QueueStatus `json:"queue"`
+	Queue store.QueueStatus `json:"queue"`
 	// Nodes and Links count the live tree.
 	Nodes  int  `json:"nodes"`
 	Links  int  `json:"links"`

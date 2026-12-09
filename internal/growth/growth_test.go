@@ -6,11 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	gocmp "github.com/google/go-cmp/cmp"
 	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
+
+	gocmp "github.com/google/go-cmp/cmp"
 
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/golden"
@@ -18,6 +19,7 @@ import (
 	"github.com/asheswook/topictree/internal/jsstr"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -71,7 +73,7 @@ func openStore(t *testing.T, sc Scenario) *sqlite.Store {
 	}
 	t.Cleanup(func() { s.Close() })
 	for _, m := range sc.Messages {
-		msg := tree.Message{ID: m.ID, ConversationID: sc.Conversation, Role: m.Role, Sequence: m.Sequence, Content: m.Text, RetentionAllowed: true}
+		msg := store.Message{ID: m.ID, ConversationID: sc.Conversation, Role: m.Role, Sequence: m.Sequence, Content: m.Text, RetentionAllowed: true}
 		if m.Role == tree.RoleAssistant {
 			msg.ResponseTo = new(m.Exchange)
 		}

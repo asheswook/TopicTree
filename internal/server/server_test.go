@@ -16,6 +16,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 	"github.com/asheswook/topictree/internal/worker"
 )
@@ -211,7 +212,7 @@ func TestExchangeGrowRecallForget(t *testing.T) {
 		t.Fatalf("recall = %d %s", w.Code, w.Body)
 	}
 
-	var forgot tree.ForgetResult
+	var forgot store.ForgetResult
 	decodeBody(t, f.do(ctx, "POST", ws+"/forget", `{"user_message_ids":["`+strings.ToUpper(user1)+`"]}`), &forgot)
 	if len(forgot.Removed) != 1 {
 		t.Errorf("forget = %+v, want the node removed", forgot)

@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -23,29 +24,29 @@ import (
 //
 //nolint:interfacebloat // the contract under test is the whole store method set
 type Store interface {
-	PutMessage(ctx context.Context, workspace string, m tree.Message) error
+	PutMessage(ctx context.Context, workspace string, m store.Message) error
 	ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error)
 	TreeVersion(ctx context.Context, workspace string) (string, error)
 	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
 	ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error)
-	SetEmbeddings(ctx context.Context, workspace string, items []tree.NodeVector) (tree.EmbedResult, error)
-	ReadVectors(ctx context.Context, workspace string, ids []string) ([]tree.StoredVector, error)
+	SetEmbeddings(ctx context.Context, workspace string, items []store.NodeVector) (store.EmbedResult, error)
+	ReadVectors(ctx context.Context, workspace string, ids []string) ([]store.StoredVector, error)
 	DenseSearch(ctx context.Context, workspace string, vector []float64, limit int) ([]tree.SearchHit, error)
-	Enqueue(ctx context.Context, workspace, userMessage string) (tree.EnqueueResult, error)
+	Enqueue(ctx context.Context, workspace, userMessage string) (store.EnqueueResult, error)
 	EnqueueBackfill(ctx context.Context, workspace string) (int, error)
-	ClaimNext(ctx context.Context, workspace string) (tree.QueueItem, bool, error)
+	ClaimNext(ctx context.Context, workspace string) (store.QueueItem, bool, error)
 	Finish(ctx context.Context, workspace, userMessage, claim string) error
-	Fail(ctx context.Context, workspace, userMessage, claim, message string) (tree.FailResult, error)
+	Fail(ctx context.Context, workspace, userMessage, claim, message string) (store.FailResult, error)
 	Release(ctx context.Context, workspace, userMessage, claim string) error
 	RequeueParked(ctx context.Context, workspace string) (int, error)
-	QueueStatus(ctx context.Context, workspace string) (tree.QueueStatus, error)
-	Forget(ctx context.Context, workspace string, ids []string) (tree.ForgetResult, error)
-	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (tree.StoredExchange, error)
+	QueueStatus(ctx context.Context, workspace string) (store.QueueStatus, error)
+	Forget(ctx context.Context, workspace string, ids []string) (store.ForgetResult, error)
+	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (store.StoredExchange, error)
 	QueuedWorkspaces(ctx context.Context) ([]string, error)
 	ReadMemo(ctx context.Context, workspace string) (map[string]int, error)
 	SaveMemo(ctx context.Context, workspace string, memo map[string]int) error
-	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (tree.PendingTurn, error)
-	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (tree.CompletedTurn, error)
+	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (store.PendingTurn, error)
+	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (store.CompletedTurn, error)
 }
 
 // OpRow is one knowledge_ops row.

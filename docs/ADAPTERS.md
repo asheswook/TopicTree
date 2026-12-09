@@ -29,7 +29,7 @@ The facts below were verified on 2026-12-09 against Claude Code (code.claude.com
   - The turn key is the Claude `prompt_id`, the Codex `turn_id`, or the OpenCode user `messageID`.
   - The conversation id is derived, not stored per session: `tree.ConversationID(agent, session_id)`, a version 5 UUID. Every turn of one session lands in one conversation.
   - **Repeated replies** (Stop fires again after a stop-hook continuation): *last before claim wins, else ignored.* A later reply replaces the assistant text while the exchange's queue item is still `pending` and no growth op refers to it (`outcome: "updated"`). Once the worker has claimed it, or it has been grown, the reply is ignored (`outcome: "ignored"`), so nothing already grown changes.
-  - Pending turns older than 24 h (`tree.TurnTTL`) are dropped; a reply after that gets 404, which the hook treats as nothing to do. So does a reply whose prompt was never recorded (the service was down at prompt time).
+  - Pending turns older than 24 h (`store.TurnTTL`) are dropped; a reply after that gets 404, which the hook treats as nothing to do. So does a reply whose prompt was never recorded (the service was down at prompt time).
 - **Workspace.** `TOPICTREE_WORKSPACE` (a UUID) if set, otherwise the per-user default above. The OpenCode plugin derives the same id.
 - **Injection budget.**
   - The service renders the packet under the byte budget the adapter passes, which is `max_bytes` on inject. The packet is upstream's `renderTreePacket` JSON, marked as reference data, not instructions; items are dropped whole from the end, never cut mid-JSON.

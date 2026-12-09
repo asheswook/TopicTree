@@ -11,9 +11,9 @@
 // Every method takes an explicit workspace id; callers authorize access. A
 // workspace row is created by the first PutMessage for it.
 //
-// Domain failures are the tree package's sentinels (tree.ErrStaleRevision,
-// tree.ErrInvalidSource, tree.ErrInvalidEvidence, tree.ErrInvalidOperation,
-// tree.ErrStaleClaim) and tree.ErrSchema for ids and vectors that upstream's
+// Domain failures are the store package's sentinels (store.ErrStaleRevision,
+// store.ErrInvalidSource, store.ErrInvalidEvidence, store.ErrInvalidOperation,
+// store.ErrStaleClaim) and tree.ErrSchema for ids and vectors that upstream's
 // request schemas would reject. When ctx ends, the error satisfies
 // errors.Is(err, ctx.Err()).
 package sqlite
@@ -35,6 +35,7 @@ import (
 	"modernc.org/sqlite"
 
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -118,7 +119,7 @@ func wrap(ctx context.Context, op string, err error) error {
 	if ctx.Err() != nil && !errors.Is(err, ctx.Err()) {
 		return fmt.Errorf("sqlite: %s: %w (%v)", op, ctx.Err(), err)
 	}
-	for _, d := range []error{tree.ErrSchema, tree.ErrStaleRevision, tree.ErrInvalidSource, tree.ErrInvalidEvidence, tree.ErrInvalidOperation, tree.ErrStaleClaim, tree.ErrUnknownTurn} {
+	for _, d := range []error{tree.ErrSchema, store.ErrStaleRevision, store.ErrInvalidSource, store.ErrInvalidEvidence, store.ErrInvalidOperation, store.ErrStaleClaim, store.ErrUnknownTurn} {
 		if errors.Is(err, d) {
 			return err
 		}
@@ -149,8 +150,8 @@ func boolInt(b bool) int {
 
 // PutMessage inserts a message, or replaces every field of the message with
 // the same id except its conversation. The workspace row is created if needed.
-func (s *Store) PutMessage(ctx context.Context, workspace string, m tree.Message) error {
-	if err := tree.CheckMessage(workspace, m); err != nil {
+func (s *Store) PutMessage(ctx context.Context, workspace string, m store.Message) error {
+	if err := store.CheckMessage(workspace, m); err != nil {
 		return err
 	}
 	content, err := tree.TextColumn(m.Content)
@@ -178,13 +179,13 @@ func (s *Store) PutMessage(ctx context.Context, workspace string, m tree.Message
 // Missing message ids are assigned. Storing an exchange whose user message
 // already exists in the conversation writes nothing and reports Created
 // false (a retried request). A message id used by a different message fails
-// with tree.ErrInvalidSource; bad ids or texts with tree.ErrSchema.
-func (s *Store) PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (tree.StoredExchange, error) {
+// with store.ErrInvalidSource; bad ids or texts with tree.ErrSchema.
+func (s *Store) PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (store.StoredExchange, error) {
 	x, err := tree.CheckExchange(workspace, x)
 	if err != nil {
-		return tree.StoredExchange{}, err
+		return store.StoredExchange{}, err
 	}
-	var out tree.StoredExchange
+	var out store.StoredExchange
 	err = s.write(ctx, func(tx *sql.Tx, now int64) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id) VALUES(?) ON CONFLICT DO NOTHING`, workspace); err != nil {
 			return err
@@ -193,15 +194,15 @@ func (s *Store) PutExchange(ctx context.Context, workspace string, x tree.NewExc
 		return err
 	})
 	if err != nil {
-		return tree.StoredExchange{}, wrap(ctx, "put exchange", err)
+		return store.StoredExchange{}, wrap(ctx, "put exchange", err)
 	}
 	return out, nil
 }
 
 // putExchange is PutExchange inside a write transaction, for a checked
 // exchange of an existing workspace.
-func putExchange(ctx context.Context, tx *sql.Tx, now int64, workspace string, x tree.NewExchange) (tree.StoredExchange, error) {
-	var out tree.StoredExchange
+func putExchange(ctx context.Context, tx *sql.Tx, now int64, workspace string, x tree.NewExchange) (store.StoredExchange, error) {
+	var out store.StoredExchange
 	ids := tree.ExchangeIDs(x)
 	type row struct {
 		id, conversation, role string
@@ -229,7 +230,7 @@ func putExchange(ctx context.Context, tx *sql.Tx, now int64, workspace string, x
 			ok = ok && m.role == tree.RoleAssistant && m.responseTo != nil && *m.responseTo == x.User.ID
 		}
 		if !ok {
-			return out, fmt.Errorf("%w: message id %s is already used", tree.ErrInvalidSource, m.id)
+			return out, fmt.Errorf("%w: message id %s is already used", store.ErrInvalidSource, m.id)
 		}
 	}
 	out.UserMessageID, out.AssistantMessageIDs = x.User.ID, ids[1:]
@@ -245,7 +246,7 @@ func putExchange(ctx context.Context, tx *sql.Tx, now int64, workspace string, x
 		return out, err
 	}
 	out.Sequence, out.Created, out.Queued = last+1, true, true
-	for _, m := range tree.ExchangeMessages(x, last+1) {
+	for _, m := range store.ExchangeMessages(x, last+1) {
 		content, err := tree.TextColumn(m.Content)
 		if err != nil {
 			return out, fmt.Errorf("%w: %v", tree.ErrSchema, err)
@@ -267,7 +268,7 @@ func queued(ctx context.Context, tx *sql.Tx, workspace, user string) (bool, erro
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		return false, err
 	}
-	return state == tree.QueuePending || state == tree.QueueClaimed, nil
+	return state == store.QueuePending || state == store.QueueClaimed, nil
 }
 
 // ---------- agent turns ----------
@@ -277,25 +278,25 @@ func queued(ctx context.Context, tx *sql.Tx, workspace, user string) (bool, erro
 // tree.ConversationID(t.Agent, t.SessionID), the user and assistant message
 // ids are assigned on first record. Recording a pending turn again keeps its
 // ids and replaces its prompt; a completed turn is left as it is. Turns
-// older than tree.TurnTTL are dropped first. Bad fields fail with
+// older than store.TurnTTL are dropped first. Bad fields fail with
 // tree.ErrSchema.
-func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (tree.PendingTurn, error) {
+func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (store.PendingTurn, error) {
 	if err := tree.CheckIDs(workspace); err != nil {
-		return tree.PendingTurn{}, err
+		return store.PendingTurn{}, err
 	}
 	if err := tree.CheckTurn(t); err != nil {
-		return tree.PendingTurn{}, err
+		return store.PendingTurn{}, err
 	}
 	prompt, err := tree.TextColumn(t.Prompt)
 	if err != nil {
-		return tree.PendingTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
+		return store.PendingTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
-	var out tree.PendingTurn
+	var out store.PendingTurn
 	err = s.write(ctx, func(tx *sql.Tx, now int64) error {
 		if _, err := tx.ExecContext(ctx, `INSERT INTO workspaces(id) VALUES(?) ON CONFLICT DO NOTHING`, workspace); err != nil {
 			return err
 		}
-		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_turns WHERE workspace_id=? AND created_at<?`, workspace, now-tree.TurnTTL.Microseconds()); err != nil {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM agent_turns WHERE workspace_id=? AND created_at<?`, workspace, now-store.TurnTTL.Microseconds()); err != nil {
 			return err
 		}
 		_, err := tx.ExecContext(ctx, `INSERT INTO agent_turns(workspace_id,agent,session_id,turn_key,conversation_id,user_message_id,assistant_message_id,prompt,created_at)
@@ -312,38 +313,38 @@ func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTu
 		return err
 	})
 	if err != nil {
-		return tree.PendingTurn{}, wrap(ctx, "record turn", err)
+		return store.PendingTurn{}, wrap(ctx, "record turn", err)
 	}
 	return out, nil
 }
 
 // CompleteTurn stores reply as the answer to a recorded turn. The first
 // reply stores the exchange (retained) and queues it, as PutExchange does
-// (tree.ReplyCreated). A later reply replaces the assistant text while the
+// (store.ReplyCreated). A later reply replaces the assistant text while the
 // exchange's queue item is still pending and no growth op refers to it
-// (tree.ReplyUpdated); otherwise nothing changes (tree.ReplyIgnored). A turn
-// that was never recorded or is older than tree.TurnTTL fails with
-// tree.ErrUnknownTurn, bad fields or an empty reply with tree.ErrSchema.
-func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (tree.CompletedTurn, error) {
+// (store.ReplyUpdated); otherwise nothing changes (store.ReplyIgnored). A turn
+// that was never recorded or is older than store.TurnTTL fails with
+// store.ErrUnknownTurn, bad fields or an empty reply with tree.ErrSchema.
+func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (store.CompletedTurn, error) {
 	if err := tree.CheckIDs(workspace); err != nil {
-		return tree.CompletedTurn{}, err
+		return store.CompletedTurn{}, err
 	}
 	if err := tree.CheckReply(agent, session, key, reply); err != nil {
-		return tree.CompletedTurn{}, err
+		return store.CompletedTurn{}, err
 	}
 	text, err := tree.TextColumn(reply)
 	if err != nil {
-		return tree.CompletedTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
+		return store.CompletedTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
-	var out tree.CompletedTurn
+	var out store.CompletedTurn
 	err = s.write(ctx, func(tx *sql.Tx, now int64) error {
 		var conv, user, assistant, prompt string
 		var completed sql.NullInt64
 		err := tx.QueryRowContext(ctx, `SELECT conversation_id,user_message_id,assistant_message_id,prompt,completed_at FROM agent_turns
 			WHERE workspace_id=? AND agent=? AND session_id=? AND turn_key=? AND created_at>=?`,
-			workspace, agent, session, key, now-tree.TurnTTL.Microseconds()).Scan(&conv, &user, &assistant, &prompt, &completed)
+			workspace, agent, session, key, now-store.TurnTTL.Microseconds()).Scan(&conv, &user, &assistant, &prompt, &completed)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: %s turn %q of session %q", tree.ErrUnknownTurn, agent, key, session)
+			return fmt.Errorf("%w: %s turn %q of session %q", store.ErrUnknownTurn, agent, key, session)
 		}
 		if err != nil {
 			return err
@@ -354,11 +355,11 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 			if err != nil {
 				return err
 			}
-			out.Outcome = tree.ReplyCreated
+			out.Outcome = store.ReplyCreated
 			_, err = tx.ExecContext(ctx, `UPDATE agent_turns SET reply=?,completed_at=? WHERE workspace_id=? AND agent=? AND session_id=? AND turn_key=?`, text, now, workspace, agent, session, key)
 			return err
 		}
-		out.Exchange = tree.StoredExchange{UserMessageID: user, AssistantMessageIDs: []string{assistant}}
+		out.Exchange = store.StoredExchange{UserMessageID: user, AssistantMessageIDs: []string{assistant}}
 		var state sql.NullString
 		var grown bool
 		err = tx.QueryRowContext(ctx, `SELECT m.sequence,q.state,EXISTS(SELECT 1 FROM knowledge_ops o WHERE o.workspace_id=m.workspace_id AND o.user_message_id=m.id)
@@ -367,12 +368,12 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 		if err != nil {
 			return err
 		}
-		out.Exchange.Queued = state.String == tree.QueuePending || state.String == tree.QueueClaimed
-		if state.String != tree.QueuePending || grown {
-			out.Outcome = tree.ReplyIgnored
+		out.Exchange.Queued = state.String == store.QueuePending || state.String == store.QueueClaimed
+		if state.String != store.QueuePending || grown {
+			out.Outcome = store.ReplyIgnored
 			return nil
 		}
-		out.Outcome = tree.ReplyUpdated
+		out.Outcome = store.ReplyUpdated
 		if _, err := tx.ExecContext(ctx, `UPDATE messages SET content=? WHERE workspace_id=? AND id=? AND role='assistant'`, text, workspace, assistant); err != nil {
 			return err
 		}
@@ -380,7 +381,7 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 		return err
 	})
 	if err != nil {
-		return tree.CompletedTurn{}, wrap(ctx, "complete turn", err)
+		return store.CompletedTurn{}, wrap(ctx, "complete turn", err)
 	}
 	return out, nil
 }
@@ -429,7 +430,7 @@ func (s *Store) SaveMemo(ctx context.Context, workspace string, memo map[string]
 	if memo == nil {
 		memo = map[string]int{}
 	}
-	raw, err := tree.JSONColumn(memo)
+	raw, err := store.JSONColumn(memo)
 	if err != nil {
 		return fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
@@ -466,7 +467,7 @@ func readSnapshot(ctx context.Context, tx *sql.Tx, workspace string) (tree.Snaps
 	if err != nil {
 		return tree.Snapshot{}, err
 	}
-	members, err := collect(ctx, tx, func(r *sql.Rows) (m tree.SequencedMember, err error) {
+	members, err := collect(ctx, tx, func(r *sql.Rows) (m store.SequencedMember, err error) {
 		err = r.Scan(&m.NodeID, &m.UserMessageID, &m.Role, &m.Sequence)
 		return m, err
 	}, `SELECT k.node_id,k.user_message_id,k.role,m.sequence FROM knowledge_node_members k JOIN messages m ON m.workspace_id=k.workspace_id AND m.id=k.user_message_id
@@ -501,7 +502,7 @@ func readSnapshot(ctx context.Context, tx *sql.Tx, workspace string) (tree.Snaps
 	for _, e := range rows {
 		entities[e.id] = e.list
 	}
-	return tree.AssembleSnapshot(nodes, members, links, noise, entities), nil
+	return store.AssembleSnapshot(nodes, members, links, noise, entities), nil
 }
 
 func collect[T any](ctx context.Context, tx *sql.Tx, scan func(*sql.Rows) (T, error), query string, args ...any) ([]T, error) {
@@ -578,30 +579,30 @@ func (s *Store) TreeVersion(ctx context.Context, workspace string) (string, erro
 
 // loadExchanges reads each user message with the assistant messages answering
 // it, as upstream loadExchanges.
-func loadExchanges(ctx context.Context, tx *sql.Tx, workspace string, ids []string) (map[string]tree.Exchange, error) {
+func loadExchanges(ctx context.Context, tx *sql.Tx, workspace string, ids []string) (map[string]store.Exchange, error) {
 	unique := tree.Unique(ids)
-	out := make(map[string]tree.Exchange, len(unique))
+	out := make(map[string]store.Exchange, len(unique))
 	if len(unique) == 0 {
 		return out, nil
 	}
-	heads, err := collect(ctx, tx, func(r *sql.Rows) (m tree.Message, err error) {
+	heads, err := collect(ctx, tx, func(r *sql.Rows) (m store.Message, err error) {
 		err = r.Scan(&m.ID, &m.ConversationID, &m.TaskID, &m.Sequence, &m.Content, &m.Synthetic, &m.RetentionAllowed)
 		return m, err
 	}, `SELECT id,conversation_id,task_id,sequence,content,synthetic,retention_allowed FROM messages WHERE workspace_id=? AND role='user' AND id IN (SELECT value FROM json_each(?))`, workspace, jsonIDs(unique))
 	if err != nil {
 		return nil, err
 	}
-	byID := make(map[string]*tree.Message, len(heads))
+	byID := make(map[string]*store.Message, len(heads))
 	headIDs := make([]string, 0, len(heads))
 	for i := range heads {
 		byID[heads[i].ID] = &heads[i]
 		headIDs = append(headIDs, heads[i].ID)
 	}
-	answers := map[string][]tree.Message{}
+	answers := map[string][]store.Message{}
 	if len(heads) > 0 {
 		type answer struct {
 			user string
-			m    tree.Message
+			m    store.Message
 		}
 		rows, err := collect(ctx, tx, func(r *sql.Rows) (a answer, err error) {
 			err = r.Scan(&a.user, &a.m.ID, &a.m.Sequence, &a.m.Content, &a.m.RetentionAllowed)
@@ -621,7 +622,7 @@ func loadExchanges(ctx context.Context, tx *sql.Tx, workspace string, ids []stri
 		}
 	}
 	for _, id := range unique {
-		out[id] = tree.AssembleExchange(id, byID[id], answers[id])
+		out[id] = store.AssembleExchange(id, byID[id], answers[id])
 	}
 	return out, nil
 }
@@ -633,7 +634,7 @@ func (s *Store) ReadSources(ctx context.Context, workspace string, ids []string)
 	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
 		return nil, err
 	}
-	var loaded map[string]tree.Exchange
+	var loaded map[string]store.Exchange
 	err := s.read(ctx, func(tx *sql.Tx) error {
 		var err error
 		loaded, err = loadExchanges(ctx, tx, workspace, ids)
@@ -652,13 +653,13 @@ func (s *Store) ReadSources(ctx context.Context, workspace string, ids []string)
 // ---------- apply ----------
 
 // ApplyOps applies a batch in one transaction: read the snapshot, check
-// expected revisions (tree.ErrStaleRevision) and the exchange
-// (tree.ErrInvalidSource), check evidence against retained messages
-// (tree.ErrInvalidEvidence), run the pure ops (tree.ErrInvalidOperation
+// expected revisions (store.ErrStaleRevision) and the exchange
+// (store.ErrInvalidSource), check evidence against retained messages
+// (store.ErrInvalidEvidence), run the pure ops (store.ErrInvalidOperation
 // wrapping the *tree.Error), write the changed rows and append one
 // knowledge_ops row per op. Any failure rolls everything back.
 func (s *Store) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error) {
-	if err := tree.CheckApplyRequest(workspace, req); err != nil {
+	if err := store.CheckApplyRequest(workspace, req); err != nil {
 		return tree.ApplyResult{}, err
 	}
 	var result tree.ApplyResult
@@ -667,26 +668,26 @@ func (s *Store) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRe
 		if err != nil {
 			return err
 		}
-		if err := tree.CheckExpected(current, req.Expected); err != nil {
+		if err := store.CheckExpected(current, req.Expected); err != nil {
 			return err
 		}
 		var seq int
 		err = tx.QueryRowContext(ctx, `SELECT sequence FROM messages WHERE workspace_id=? AND id=? AND role='user' AND NOT synthetic`, workspace, req.UserMessageID).Scan(&seq)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: exchange source is not a real user message of this workspace", tree.ErrInvalidSource)
+			return fmt.Errorf("%w: exchange source is not a real user message of this workspace", store.ErrInvalidSource)
 		}
 		if err != nil {
 			return err
 		}
-		exchanges, err := loadExchanges(ctx, tx, workspace, tree.BatchExchangeIDs(req))
+		exchanges, err := loadExchanges(ctx, tx, workspace, store.BatchExchangeIDs(req))
 		if err != nil {
 			return err
 		}
-		applied, err := tree.ApplyBatch(current, req, seq, exchanges)
+		applied, err := store.ApplyBatch(current, req, seq, exchanges)
 		if err != nil {
 			return err
 		}
-		if err := persist(ctx, tx, workspace, now, tree.PlanWrite(current, applied.State, applied.Touched)); err != nil {
+		if err := persist(ctx, tx, workspace, now, store.PlanWrite(current, applied.State, applied.Touched)); err != nil {
 			return err
 		}
 		for _, e := range applied.Log {
@@ -694,18 +695,18 @@ func (s *Store) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRe
 				return err
 			}
 		}
-		result = tree.BatchResult(applied)
+		result = store.BatchResult(applied)
 		return nil
 	})
 	return result, wrap(ctx, "apply ops", err)
 }
 
 func logOp(ctx context.Context, tx *sql.Tx, workspace string, user *string, op string, before, after any) error {
-	b, err := tree.JSONColumn(before)
+	b, err := store.JSONColumn(before)
 	if err != nil {
 		return err
 	}
-	a, err := tree.JSONColumn(after)
+	a, err := store.JSONColumn(after)
 	if err != nil {
 		return err
 	}
@@ -713,10 +714,10 @@ func logOp(ctx context.Context, tx *sql.Tx, workspace string, user *string, op s
 	return err
 }
 
-// persist writes a tree.Write in its documented order. Link rows get the
+// persist writes a store.Write in its documented order. Link rows get the
 // transaction's timestamp as created_at, kept above every existing link of
 // the workspace so that a later transaction never sorts before an earlier one.
-func persist(ctx context.Context, tx *sql.Tx, workspace string, now int64, w tree.Write) error {
+func persist(ctx context.Context, tx *sql.Tx, workspace string, now int64, w store.Write) error {
 	exec := func(query string, args ...any) error {
 		_, err := tx.ExecContext(ctx, query, args...)
 		return err
@@ -765,7 +766,7 @@ func persist(ctx context.Context, tx *sql.Tx, workspace string, now int64, w tre
 			for _, m := range []struct {
 				role string
 				ids  []string
-			}{{tree.RoleOwner, n.Owners}, {tree.RoleMention, n.Mentions}} {
+			}{{store.RoleOwner, n.Owners}, {store.RoleMention, n.Mentions}} {
 				for _, id := range m.ids {
 					if err := exec(`INSERT INTO knowledge_node_members(workspace_id,node_id,user_message_id,role,created_at) VALUES(?,?,?,?,?)`, workspace, n.ID, id, m.role, now); err != nil {
 						return err
@@ -786,7 +787,7 @@ func persist(ctx context.Context, tx *sql.Tx, workspace string, now int64, w tre
 		}
 		created := max(now, last.Int64+1)
 		for _, l := range w.PutLinks {
-			evidence, err := tree.JSONColumn(l.Evidence)
+			evidence, err := store.JSONColumn(l.Evidence)
 			if err != nil {
 				return err
 			}
@@ -805,7 +806,7 @@ func persist(ctx context.Context, tx *sql.Tx, workspace string, now int64, w tre
 		}
 	}
 	for _, e := range w.Entities {
-		ents, err := tree.JSONColumn(e.Entities)
+		ents, err := store.JSONColumn(e.Entities)
 		if err != nil {
 			return err
 		}
@@ -820,13 +821,13 @@ func nodeColumns(n tree.Node) (title, aliases, summary, entities string, err err
 	if title, err = tree.TextColumn(n.Title); err != nil {
 		return
 	}
-	if aliases, err = tree.JSONColumn(n.Aliases); err != nil {
+	if aliases, err = store.JSONColumn(n.Aliases); err != nil {
 		return
 	}
-	if summary, err = tree.JSONColumn(n.Summary); err != nil {
+	if summary, err = store.JSONColumn(n.Summary); err != nil {
 		return
 	}
-	entities, err = tree.JSONColumn(n.Entities)
+	entities, err = store.JSONColumn(n.Entities)
 	return
 }
 
@@ -856,15 +857,15 @@ func decodeVector(b []byte) ([]float32, error) {
 // its current embed text still hashes to the item's sha256; other items are
 // reported stale. A vector that is not 1024 finite numbers fails the whole
 // call with tree.ErrSchema. EmbedMS is zero.
-func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []tree.NodeVector) (tree.EmbedResult, error) {
+func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []store.NodeVector) (store.EmbedResult, error) {
 	ids := make([]string, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.NodeID)
 	}
 	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
-		return tree.EmbedResult{}, err
+		return store.EmbedResult{}, err
 	}
-	result := tree.EmbedResult{Stored: []string{}, Stale: []string{}}
+	result := store.EmbedResult{Stored: []string{}, Stale: []string{}}
 	err := s.write(ctx, func(tx *sql.Tx, _ int64) error {
 		nodes, err := collect(ctx, tx, func(r *sql.Rows) (n tree.Node, err error) {
 			var aliases, summary string
@@ -889,7 +890,7 @@ func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []tre
 				result.Stale = append(result.Stale, it.NodeID)
 				continue
 			}
-			v, err := tree.StoreVector(it.Vector)
+			v, err := store.StoreVector(it.Vector)
 			if err != nil {
 				return err
 			}
@@ -901,7 +902,7 @@ func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []tre
 		return nil
 	})
 	if err != nil {
-		return tree.EmbedResult{}, wrap(ctx, "set embeddings", err)
+		return store.EmbedResult{}, wrap(ctx, "set embeddings", err)
 	}
 	return result, nil
 }
@@ -930,7 +931,7 @@ func readVectors(ctx context.Context, tx *sql.Tx, workspace string, ids []string
 
 // ReadVectors returns the stored vectors of live embedded nodes, by id. A nil
 // ids means every such node; an empty one means none.
-func (s *Store) ReadVectors(ctx context.Context, workspace string, ids []string) ([]tree.StoredVector, error) {
+func (s *Store) ReadVectors(ctx context.Context, workspace string, ids []string) ([]store.StoredVector, error) {
 	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
 		return nil, err
 	}
@@ -943,9 +944,9 @@ func (s *Store) ReadVectors(ctx context.Context, workspace string, ids []string)
 	if err != nil {
 		return nil, wrap(ctx, "read vectors", err)
 	}
-	out := make([]tree.StoredVector, 0, len(rows))
+	out := make([]store.StoredVector, 0, len(rows))
 	for _, r := range rows {
-		out = append(out, tree.StoredVector{ID: r.id, SHA256: r.sha256, Vector: tree.ReadVector(r.vector)})
+		out = append(out, store.StoredVector{ID: r.id, SHA256: r.sha256, Vector: store.ReadVector(r.vector)})
 	}
 	return out, nil
 }
@@ -960,7 +961,7 @@ func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []floa
 	if limit < 0 {
 		return nil, fmt.Errorf("%w: negative limit %d", tree.ErrSchema, limit)
 	}
-	query, err := tree.StoreVector(vector)
+	query, err := store.StoreVector(vector)
 	if err != nil {
 		return nil, err
 	}
@@ -979,7 +980,7 @@ func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []floa
 	}
 	hits := make([]hit, 0, len(rows))
 	for _, r := range rows {
-		hits = append(hits, hit{r.id, tree.CosineDistance(r.vector, query)})
+		hits = append(hits, hit{r.id, store.CosineDistance(r.vector, query)})
 	}
 	// ORDER BY embedding <=> q, id; Postgres sorts NaN after every number.
 	slices.SortFunc(hits, func(a, b hit) int {
@@ -1001,7 +1002,7 @@ func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []floa
 	for _, h := range hits[:min(limit, len(hits))] {
 		out = append(out, tree.SearchHit{ID: h.id, Score: 1 - h.distance})
 	}
-	if err := tree.CheckScores(out); err != nil {
+	if err := store.CheckScores(out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -1010,12 +1011,12 @@ func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []floa
 // ---------- queue ----------
 
 // Enqueue adds a real user message of the workspace to the growth queue. An
-// existing row is left as it is. Other ids fail with tree.ErrInvalidSource.
-func (s *Store) Enqueue(ctx context.Context, workspace, userMessage string) (tree.EnqueueResult, error) {
+// existing row is left as it is. Other ids fail with store.ErrInvalidSource.
+func (s *Store) Enqueue(ctx context.Context, workspace, userMessage string) (store.EnqueueResult, error) {
 	if err := tree.CheckIDs(workspace, userMessage); err != nil {
-		return tree.EnqueueResult{}, err
+		return store.EnqueueResult{}, err
 	}
-	var result tree.EnqueueResult
+	var result store.EnqueueResult
 	err := s.write(ctx, func(tx *sql.Tx, now int64) error {
 		err := tx.QueryRowContext(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence,retry_at,created_at,updated_at)
 			SELECT workspace_id,id,conversation_id,sequence,?3,?3,?3 FROM messages WHERE workspace_id=?1 AND id=?2 AND role='user' AND NOT synthetic
@@ -1029,12 +1030,12 @@ func (s *Store) Enqueue(ctx context.Context, workspace, userMessage string) (tre
 		}
 		err = tx.QueryRowContext(ctx, `SELECT state FROM knowledge_tree_queue WHERE workspace_id=? AND user_message_id=?`, workspace, userMessage).Scan(&result.State)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: only real user messages of this workspace can be queued", tree.ErrInvalidSource)
+			return fmt.Errorf("%w: only real user messages of this workspace can be queued", store.ErrInvalidSource)
 		}
 		return err
 	})
 	if err != nil {
-		return tree.EnqueueResult{}, wrap(ctx, "enqueue", err)
+		return store.EnqueueResult{}, wrap(ctx, "enqueue", err)
 	}
 	return result, nil
 }
@@ -1067,7 +1068,7 @@ func (s *Store) EnqueueBackfill(ctx context.Context, workspace string) (int, err
 // pending and due, or claimed with an expired lease (which counts as another
 // attempt). With workspace "", up to 32 workspaces with open items are tried
 // in order of their lowest open sequence. ok is false when nothing can run.
-func (s *Store) ClaimNext(ctx context.Context, workspace string) (item tree.QueueItem, ok bool, err error) {
+func (s *Store) ClaimNext(ctx context.Context, workspace string) (item store.QueueItem, ok bool, err error) {
 	if workspace != "" {
 		if err := tree.CheckIDs(workspace); err != nil {
 			return item, false, err
@@ -1091,7 +1092,7 @@ func (s *Store) ClaimNext(ctx context.Context, workspace string) (item tree.Queu
 	return item, false, nil
 }
 
-func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item tree.QueueItem, ok bool, err error) {
+func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item store.QueueItem, ok bool, err error) {
 	err = s.write(ctx, func(tx *sql.Tx, now int64) error {
 		// Strict per-workspace order: only the lowest-sequence open item can run.
 		var id int64
@@ -1106,7 +1107,7 @@ func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item tree
 			return err
 		}
 		leased := until.Valid && until.Int64 > now
-		if (state == tree.QueueClaimed && leased) || (state == tree.QueuePending && retry > now) {
+		if (state == store.QueueClaimed && leased) || (state == store.QueuePending && retry > now) {
 			return nil
 		}
 		var claimedUntil int64
@@ -1116,16 +1117,16 @@ func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item tree
 		if err != nil {
 			return err
 		}
-		item.ClaimedUntil, ok = tree.ISOTime(time.UnixMicro(claimedUntil)), true
+		item.ClaimedUntil, ok = store.ISOTime(time.UnixMicro(claimedUntil)), true
 		return nil
 	})
 	if err != nil {
-		return tree.QueueItem{}, false, wrap(ctx, "claim", err)
+		return store.QueueItem{}, false, wrap(ctx, "claim", err)
 	}
 	return item, ok, nil
 }
 
-// Finish marks a claimed item done. It fails with tree.ErrStaleClaim unless
+// Finish marks a claimed item done. It fails with store.ErrStaleClaim unless
 // the claim is still held.
 func (s *Store) Finish(ctx context.Context, workspace, userMessage, claim string) error {
 	if err := tree.CheckIDs(workspace, userMessage, claim); err != nil {
@@ -1147,7 +1148,7 @@ func staleClaim(r sql.Result, err error) error {
 		return err
 	}
 	if n == 0 {
-		return fmt.Errorf("%w: queue claim is no longer held", tree.ErrStaleClaim)
+		return fmt.Errorf("%w: queue claim is no longer held", store.ErrStaleClaim)
 	}
 	return nil
 }
@@ -1155,24 +1156,24 @@ func staleClaim(r sql.Result, err error) error {
 // Fail records a failed attempt: the item waits tree.QueueBackoffMS(attempts)
 // and is retried, or, once tree.QueueMaxAttempts attempts were made, is parked
 // and the workspace's queue moves on. The error text is cut to 2000 UTF-16
-// units. It fails with tree.ErrStaleClaim unless the claim is still held.
-func (s *Store) Fail(ctx context.Context, workspace, userMessage, claim, message string) (tree.FailResult, error) {
+// units. It fails with store.ErrStaleClaim unless the claim is still held.
+func (s *Store) Fail(ctx context.Context, workspace, userMessage, claim, message string) (store.FailResult, error) {
 	if err := tree.CheckIDs(workspace, userMessage, claim); err != nil {
-		return tree.FailResult{}, err
+		return store.FailResult{}, err
 	}
-	var result tree.FailResult
+	var result store.FailResult
 	err := s.write(ctx, func(tx *sql.Tx, now int64) error {
 		var attempts int
 		err := tx.QueryRowContext(ctx, `SELECT attempts FROM knowledge_tree_queue WHERE workspace_id=? AND user_message_id=? AND state='claimed' AND claim_id=?`, workspace, userMessage, claim).Scan(&attempts)
 		if errors.Is(err, sql.ErrNoRows) {
-			return fmt.Errorf("%w: queue claim is no longer held", tree.ErrStaleClaim)
+			return fmt.Errorf("%w: queue claim is no longer held", store.ErrStaleClaim)
 		}
 		if err != nil {
 			return err
 		}
-		state, wait := tree.QueuePending, tree.QueueBackoffMS(attempts)
+		state, wait := store.QueuePending, tree.QueueBackoffMS(attempts)
 		if attempts >= tree.QueueMaxAttempts {
-			state, wait = tree.QueueParked, 0
+			state, wait = store.QueueParked, 0
 		}
 		text, err := tree.TextColumn(jsstr.Slice(message, 0, 2000))
 		if err != nil {
@@ -1184,14 +1185,14 @@ func (s *Store) Fail(ctx context.Context, workspace, userMessage, claim, message
 		if err != nil {
 			return err
 		}
-		result = tree.FailResult{State: state, Attempts: attempts, RetryAt: tree.ISOTime(time.UnixMicro(retry))}
+		result = store.FailResult{State: state, Attempts: attempts, RetryAt: store.ISOTime(time.UnixMicro(retry))}
 		return nil
 	})
 	return result, wrap(ctx, "fail", err)
 }
 
 // Release gives a claim back without counting the attempt; the item waits 60
-// seconds. It fails with tree.ErrStaleClaim unless the claim is still held.
+// seconds. It fails with store.ErrStaleClaim unless the claim is still held.
 func (s *Store) Release(ctx context.Context, workspace, userMessage, claim string) error {
 	if err := tree.CheckIDs(workspace, userMessage, claim); err != nil {
 		return err
@@ -1226,11 +1227,11 @@ func (s *Store) RequeueParked(ctx context.Context, workspace string) (int, error
 }
 
 // QueueStatus counts the workspace's queue rows by state.
-func (s *Store) QueueStatus(ctx context.Context, workspace string) (tree.QueueStatus, error) {
+func (s *Store) QueueStatus(ctx context.Context, workspace string) (store.QueueStatus, error) {
 	if err := tree.CheckIDs(workspace); err != nil {
-		return tree.QueueStatus{}, err
+		return store.QueueStatus{}, err
 	}
-	var st tree.QueueStatus
+	var st store.QueueStatus
 	err := s.read(ctx, func(tx *sql.Tx) error {
 		rows, err := tx.QueryContext(ctx, `SELECT state,count(*) FROM knowledge_tree_queue WHERE workspace_id=? GROUP BY state`, workspace)
 		if err != nil {
@@ -1244,20 +1245,20 @@ func (s *Store) QueueStatus(ctx context.Context, workspace string) (tree.QueueSt
 				return err
 			}
 			switch state {
-			case tree.QueuePending:
+			case store.QueuePending:
 				st.Pending = n
-			case tree.QueueClaimed:
+			case store.QueueClaimed:
 				st.Claimed = n
-			case tree.QueueDone:
+			case store.QueueDone:
 				st.Done = n
-			case tree.QueueParked:
+			case store.QueueParked:
 				st.Parked = n
 			}
 		}
 		return rows.Err()
 	})
 	if err != nil {
-		return tree.QueueStatus{}, wrap(ctx, "queue status", err)
+		return store.QueueStatus{}, wrap(ctx, "queue status", err)
 	}
 	return st, nil
 }
@@ -1269,11 +1270,11 @@ func (s *Store) QueueStatus(ctx context.Context, workspace string) (tree.QueueSt
 // Their queue rows are marked done so they are not grown again. The change is
 // logged as one "forget" operation. Ids that are not user messages of the
 // workspace are ignored.
-func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (tree.ForgetResult, error) {
+func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (store.ForgetResult, error) {
 	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
-		return tree.ForgetResult{}, err
+		return store.ForgetResult{}, err
 	}
-	result := tree.ForgetResult{Touched: []string{}, Removed: []string{}}
+	result := store.ForgetResult{Touched: []string{}, Removed: []string{}}
 	if len(ids) == 0 {
 		return result, nil
 	}
@@ -1290,7 +1291,7 @@ func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (tre
 		if err != nil {
 			return err
 		}
-		targets := tree.ForgetTargets(current, tree.InOrder(ids, users))
+		targets := store.ForgetTargets(current, store.InOrder(ids, users))
 		if len(targets) == 0 {
 			return nil
 		}
@@ -1307,18 +1308,18 @@ func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (tre
 				return err
 			}
 		}
-		if err := persist(ctx, tx, workspace, now, tree.PlanWrite(current, forgotten.State, forgotten.Touched)); err != nil {
+		if err := persist(ctx, tx, workspace, now, store.PlanWrite(current, forgotten.State, forgotten.Touched)); err != nil {
 			return err
 		}
-		before, after := tree.ForgetImages(current, forgotten, targets)
+		before, after := store.ForgetImages(current, forgotten, targets)
 		if err := logOp(ctx, tx, workspace, nil, "forget", before, after); err != nil {
 			return err
 		}
-		result = tree.ForgetResult{Touched: forgotten.Touched, Removed: tree.Unique(forgotten.Removed)}
+		result = store.ForgetResult{Touched: forgotten.Touched, Removed: tree.Unique(forgotten.Removed)}
 		return nil
 	})
 	if err != nil {
-		return tree.ForgetResult{}, wrap(ctx, "forget", err)
+		return store.ForgetResult{}, wrap(ctx, "forget", err)
 	}
 	return result, nil
 }

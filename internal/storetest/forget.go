@@ -11,6 +11,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -48,7 +49,7 @@ func testForget(t *testing.T, b Backend) {
 		t.Fatalf("Forget: %v", err)
 	}
 	// A is emptied and removed with its merged tombstone M; P keeps child B.
-	wantResult := tree.ForgetResult{Touched: want.Touched, Removed: tree.Unique(want.Removed)}
+	wantResult := store.ForgetResult{Touched: want.Touched, Removed: tree.Unique(want.Removed)}
 	if diff := cmp.Diff(wantResult, got, cmpopts.EquateEmpty()); diff != "" {
 		t.Errorf("Forget mismatch (-want +got):\n%s", diff)
 	}
@@ -64,15 +65,15 @@ func testForget(t *testing.T, b Backend) {
 	if len(rows) != 1 {
 		t.Fatalf("Forget wrote %d op rows, want 1", len(rows))
 	}
-	before, after := tree.ForgetImages(prev, want, targets)
+	before, after := store.ForgetImages(prev, want, targets)
 	checkOpRow(t, rows[0], "forget", nil, before, after)
 	if v := f.version(); v == version {
 		t.Errorf("TreeVersion did not move on Forget")
 	}
 
 	// Queue rows of every forgotten user message are done, claimed or not.
-	f.status(tree.QueueStatus{Pending: 1, Done: 3})
-	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); !errors.Is(err, tree.ErrStaleClaim) {
+	f.status(store.QueueStatus{Pending: 1, Done: 3})
+	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish(forgotten claim) error = %v, want ErrStaleClaim", err)
 	}
 	f.mustClaim(u2)
@@ -151,7 +152,7 @@ func testConcurrentExpected(t *testing.T, b Backend) {
 		switch {
 		case err == nil:
 			ok++
-		case errors.Is(err, tree.ErrStaleRevision):
+		case errors.Is(err, store.ErrStaleRevision):
 			stale++
 		default:
 			t.Errorf("ApplyOps: %v", err)

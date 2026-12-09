@@ -20,6 +20,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -168,7 +169,7 @@ func exchange(user, answer string) map[string]any {
 }
 
 type status struct {
-	Queue tree.QueueStatus `json:"queue"`
+	Queue store.QueueStatus `json:"queue"`
 	Nodes int              `json:"nodes"`
 }
 
@@ -238,7 +239,7 @@ func TestServeEndToEnd(t *testing.T) {
 		t.Fatalf("recall = %v", rec.Text)
 	}
 
-	var forgot tree.ForgetResult
+	var forgot store.ForgetResult
 	in.call(t, "POST", base+"/forget", map[string][]string{"user_message_ids": {first.UserMessageID}}, &forgot)
 	if len(forgot.Removed) != 1 {
 		t.Errorf("forget = %+v", forgot)
@@ -289,7 +290,7 @@ func TestServeRecallOnly(t *testing.T) {
 	in := start(t, m)
 	var st struct {
 		Growth bool             `json:"growth"`
-		Queue  tree.QueueStatus `json:"queue"`
+		Queue  store.QueueStatus `json:"queue"`
 	}
 	if code := in.call(t, "POST", base+"/exchanges", exchange("Kafka brokers", "ok"), nil); code != 201 {
 		t.Fatalf("exchange = %d", code)

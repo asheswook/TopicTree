@@ -9,6 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -25,7 +26,7 @@ func angle(deg float64) []float64 {
 	return unit(math.Cos(r), math.Sin(r))
 }
 
-func (f *fixture) embed(items ...tree.NodeVector) tree.EmbedResult {
+func (f *fixture) embed(items ...store.NodeVector) store.EmbedResult {
 	f.t.Helper()
 	res, err := f.s.SetEmbeddings(f.ctx(), f.ws, items)
 	if err != nil {
@@ -34,13 +35,13 @@ func (f *fixture) embed(items ...tree.NodeVector) tree.EmbedResult {
 	return res
 }
 
-func (f *fixture) item(id string, v []float64) tree.NodeVector {
+func (f *fixture) item(id string, v []float64) store.NodeVector {
 	f.t.Helper()
 	n := tree.ByID(f.snapshot(), id)
 	if n == nil {
 		f.t.Fatalf("node %s not found", id)
 	}
-	return tree.NodeVector{NodeID: id, SHA256: tree.SHA256Hex(tree.EmbedText(*n)), Vector: v}
+	return store.NodeVector{NodeID: id, SHA256: tree.SHA256Hex(tree.EmbedText(*n)), Vector: v}
 }
 
 func testEmbeddings(t *testing.T, b Backend) {
@@ -56,10 +57,10 @@ func testEmbeddings(t *testing.T, b Backend) {
 	itemA, itemB, itemC := f.item(A, v), f.item(B, unit(1, 0)), f.item(C, unit(0, 1))
 	wrong := itemB
 	wrong.SHA256 = tree.SHA256Hex("old text")
-	missing := tree.NodeVector{NodeID: tree.NewUUID(), SHA256: itemA.SHA256, Vector: v}
+	missing := store.NodeVector{NodeID: tree.NewUUID(), SHA256: itemA.SHA256, Vector: v}
 	version := f.version()
 	res := f.embed(itemA, wrong, itemC, missing)
-	want := tree.EmbedResult{Stored: []string{A}, Stale: []string{B, C, missing.NodeID}}
+	want := store.EmbedResult{Stored: []string{A}, Stale: []string{B, C, missing.NodeID}}
 	if diff := cmp.Diff(want, res); diff != "" {
 		t.Errorf("SetEmbeddings mismatch (-want +got):\n%s", diff)
 	}
@@ -75,11 +76,11 @@ func testEmbeddings(t *testing.T, b Backend) {
 	if err != nil {
 		t.Fatalf("ReadVectors: %v", err)
 	}
-	stored, err := tree.StoreVector(v)
+	stored, err := store.StoreVector(v)
 	if err != nil {
 		t.Fatalf("StoreVector: %v", err)
 	}
-	wantVec := []tree.StoredVector{{ID: A, SHA256: itemA.SHA256, Vector: tree.ReadVector(stored)}}
+	wantVec := []store.StoredVector{{ID: A, SHA256: itemA.SHA256, Vector: store.ReadVector(stored)}}
 	if diff := cmp.Diff(wantVec, got); diff != "" {
 		t.Errorf("ReadVectors mismatch (-want +got):\n%s", diff)
 	}
@@ -115,11 +116,11 @@ func testEmbeddings(t *testing.T, b Backend) {
 
 	for _, bad := range [][]float64{unit(1, 0)[:10], unit(math.NaN(), 0), unit(math.Inf(1), 0), unit(1e39, 0)} {
 		item := f.item(A, bad)
-		if _, err := f.s.SetEmbeddings(f.ctx(), f.ws, []tree.NodeVector{item}); err == nil {
+		if _, err := f.s.SetEmbeddings(f.ctx(), f.ws, []store.NodeVector{item}); err == nil {
 			t.Errorf("SetEmbeddings(bad vector %v...) succeeded, want an error", bad[:2])
 		}
 	}
-	if _, err := f.s.SetEmbeddings(f.ctx(), f.ws, []tree.NodeVector{{NodeID: "x", Vector: v}}); !errors.Is(err, tree.ErrSchema) {
+	if _, err := f.s.SetEmbeddings(f.ctx(), f.ws, []store.NodeVector{{NodeID: "x", Vector: v}}); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("SetEmbeddings(bad id) error = %v, want ErrSchema", err)
 	}
 }
@@ -144,7 +145,7 @@ func testDenseSearch(t *testing.T, b Backend) {
 	// ids[1] and ids[2] share a vector: a tie broken by id. ids[5] has no
 	// vector; ids[6] is merged, so SetEmbeddings refuses it.
 	degrees := map[string]float64{ids[0]: 10, ids[1]: 30, ids[2]: 30, ids[3]: 60, ids[4]: 170}
-	var items []tree.NodeVector
+	var items []store.NodeVector
 	for _, id := range ids[:5] {
 		items = append(items, f.item(id, angle(degrees[id])))
 	}

@@ -23,6 +23,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -30,8 +31,8 @@ import (
 // *sqlite.Store and *postgres.Store satisfy it.
 type Store interface {
 	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
-	ReadVectors(ctx context.Context, workspace string, ids []string) ([]tree.StoredVector, error)
-	SetEmbeddings(ctx context.Context, workspace string, items []tree.NodeVector) (tree.EmbedResult, error)
+	ReadVectors(ctx context.Context, workspace string, ids []string) ([]store.StoredVector, error)
+	SetEmbeddings(ctx context.Context, workspace string, items []store.NodeVector) (store.EmbedResult, error)
 	ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error)
 }
 
@@ -123,7 +124,7 @@ type run struct {
 
 // Grow grows the tree with one exchange. Model and store errors other than
 // validation failures of optional steps end the job and are returned as they
-// are: a store error wrapping tree.ErrStaleRevision means another writer
+// are: a store error wrapping store.ErrStaleRevision means another writer
 // changed a node Grow read. When ctx ends, the error satisfies
 // errors.Is(err, ctx.Err()). Steps committed before an error stay committed.
 func Grow(ctx context.Context, in Input) (Result, error) {
@@ -403,11 +404,11 @@ func (c *run) refreshVecs(ctx context.Context) error {
 		if err != nil {
 			return err
 		}
-		items := make([]tree.NodeVector, 0, len(batch))
+		items := make([]store.NodeVector, 0, len(batch))
 		for j, b := range batch {
 			if j < len(vs) && vs[j] != nil {
 				c.vec[b.NodeID] = vs[j]
-				items = append(items, tree.NodeVector{NodeID: b.NodeID, SHA256: b.SHA256, Vector: vs[j]})
+				items = append(items, store.NodeVector{NodeID: b.NodeID, SHA256: b.SHA256, Vector: vs[j]})
 			}
 		}
 		// upstream: client.embed(...).catch(() => undefined); a vector that

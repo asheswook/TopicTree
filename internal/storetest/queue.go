@@ -8,10 +8,11 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-func (f *fixture) claim() (tree.QueueItem, bool) {
+func (f *fixture) claim() (store.QueueItem, bool) {
 	f.t.Helper()
 	item, ok, err := f.s.ClaimNext(f.ctx(), f.ws)
 	if err != nil {
@@ -20,7 +21,7 @@ func (f *fixture) claim() (tree.QueueItem, bool) {
 	return item, ok
 }
 
-func (f *fixture) mustClaim(user string) tree.QueueItem {
+func (f *fixture) mustClaim(user string) store.QueueItem {
 	f.t.Helper()
 	item, ok := f.claim()
 	if !ok || item.UserMessageID != user {
@@ -36,7 +37,7 @@ func (f *fixture) noClaim(why string) {
 	}
 }
 
-func (f *fixture) status(want tree.QueueStatus) {
+func (f *fixture) status(want store.QueueStatus) {
 	f.t.Helper()
 	got, err := f.s.QueueStatus(f.ctx(), f.ws)
 	if err != nil {
@@ -56,27 +57,27 @@ func (f *fixture) rewind(d time.Duration) {
 
 func testQueueOrder(t *testing.T, b Backend) {
 	f := newFixture(t, b)
-	u2 := f.put(tree.Message{Role: tree.RoleUser, Sequence: 20, Content: "second", RetentionAllowed: true})
-	u1 := f.put(tree.Message{Role: tree.RoleUser, Sequence: 10, Content: "first"})
+	u2 := f.put(store.Message{Role: tree.RoleUser, Sequence: 20, Content: "second", RetentionAllowed: true})
+	u1 := f.put(store.Message{Role: tree.RoleUser, Sequence: 10, Content: "first"})
 	a := f.answer(u1, "answer", true)
-	synthetic := f.put(tree.Message{Role: tree.RoleUser, Content: "synthetic", Synthetic: true})
+	synthetic := f.put(store.Message{Role: tree.RoleUser, Content: "synthetic", Synthetic: true})
 	u3 := f.user("third")
 
 	for _, c := range []struct {
 		id   string
-		want tree.EnqueueResult
-	}{{u2, tree.EnqueueResult{Created: true, State: tree.QueuePending}}, {u2, tree.EnqueueResult{State: tree.QueuePending}}} {
+		want store.EnqueueResult
+	}{{u2, store.EnqueueResult{Created: true, State: store.QueuePending}}, {u2, store.EnqueueResult{State: store.QueuePending}}} {
 		got, err := f.s.Enqueue(f.ctx(), f.ws, c.id)
 		if err != nil || got != c.want {
 			t.Errorf("Enqueue(%s) = %+v, %v; want %+v", c.id, got, err, c.want)
 		}
 	}
 	for _, id := range []string{a, synthetic, tree.NewUUID()} {
-		if _, err := f.s.Enqueue(f.ctx(), f.ws, id); !errors.Is(err, tree.ErrInvalidSource) {
+		if _, err := f.s.Enqueue(f.ctx(), f.ws, id); !errors.Is(err, store.ErrInvalidSource) {
 			t.Errorf("Enqueue(%s) error = %v, want ErrInvalidSource", id, err)
 		}
 	}
-	if _, err := f.s.Enqueue(f.ctx(), tree.NewUUID(), u1); !errors.Is(err, tree.ErrInvalidSource) {
+	if _, err := f.s.Enqueue(f.ctx(), tree.NewUUID(), u1); !errors.Is(err, store.ErrInvalidSource) {
 		t.Errorf("Enqueue(other workspace) error = %v, want ErrInvalidSource", err)
 	}
 	n, err := f.s.EnqueueBackfill(f.ctx(), f.ws)
@@ -86,12 +87,12 @@ func testQueueOrder(t *testing.T, b Backend) {
 	if n, err := f.s.EnqueueBackfill(f.ctx(), f.ws); err != nil || n != 0 {
 		t.Errorf("EnqueueBackfill again = %d, %v; want 0", n, err)
 	}
-	f.status(tree.QueueStatus{Pending: 3})
+	f.status(store.QueueStatus{Pending: 3})
 
 	// Strict order by sequence, one open item at a time.
 	start := time.Now()
 	item := f.mustClaim(u1)
-	want := tree.QueueItem{UserMessageID: u1, ConversationID: f.conv, Sequence: 10, Attempts: 1, ClaimID: item.ClaimID, ClaimedUntil: item.ClaimedUntil}
+	want := store.QueueItem{UserMessageID: u1, ConversationID: f.conv, Sequence: 10, Attempts: 1, ClaimID: item.ClaimID, ClaimedUntil: item.ClaimedUntil}
 	if diff := cmp.Diff(want, item); diff != "" {
 		t.Errorf("ClaimNext mismatch (-want +got):\n%s", diff)
 	}
@@ -104,18 +105,18 @@ func testQueueOrder(t *testing.T, b Backend) {
 		t.Errorf("ClaimedUntil = %v, want about now + %v", until, lease)
 	}
 	f.noClaim("u1 is leased")
-	f.status(tree.QueueStatus{Pending: 2, Claimed: 1})
+	f.status(store.QueueStatus{Pending: 2, Claimed: 1})
 
-	if err := f.s.Finish(f.ctx(), f.ws, u1, tree.NewUUID()); !errors.Is(err, tree.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), f.ws, u1, tree.NewUUID()); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish(wrong claim) error = %v, want ErrStaleClaim", err)
 	}
 	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
-	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); !errors.Is(err, tree.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish twice error = %v, want ErrStaleClaim", err)
 	}
-	if got, err := f.s.Enqueue(f.ctx(), f.ws, u1); err != nil || got != (tree.EnqueueResult{State: tree.QueueDone}) {
+	if got, err := f.s.Enqueue(f.ctx(), f.ws, u1); err != nil || got != (store.EnqueueResult{State: store.QueueDone}) {
 		t.Errorf("Enqueue(done) = %+v, %v; want state done", got, err)
 	}
 
@@ -131,7 +132,7 @@ func testQueueOrder(t *testing.T, b Backend) {
 		func() error { return f.s.Release(f.ctx(), f.ws, u2, item.ClaimID) },
 		func() error { _, err := f.s.Fail(f.ctx(), f.ws, u2, item.ClaimID, "x"); return err },
 	} {
-		if err := fn(); !errors.Is(err, tree.ErrStaleClaim) {
+		if err := fn(); !errors.Is(err, store.ErrStaleClaim) {
 			t.Errorf("old claim error = %v, want ErrStaleClaim", err)
 		}
 	}
@@ -148,7 +149,7 @@ func testQueueOrder(t *testing.T, b Backend) {
 		t.Fatalf("Finish: %v", err)
 	}
 	f.mustClaim(u3)
-	f.status(tree.QueueStatus{Claimed: 1, Done: 2})
+	f.status(store.QueueStatus{Claimed: 1, Done: 2})
 }
 
 func testQueueRetry(t *testing.T, b Backend) {
@@ -174,20 +175,20 @@ func testQueueRetry(t *testing.T, b Backend) {
 			t.Fatalf("RetryAt %q: %v", res.RetryAt, perr)
 		}
 		if attempt == tree.QueueMaxAttempts {
-			if res.State != tree.QueueParked || res.Attempts != attempt {
+			if res.State != store.QueueParked || res.Attempts != attempt {
 				t.Errorf("last Fail = %+v, want parked", res)
 			}
 			break
 		}
 		wait := time.Duration(tree.QueueBackoffMS(attempt)) * time.Millisecond
-		if res.State != tree.QueuePending || res.Attempts != attempt || retry.Before(before.Add(wait-time.Minute)) || retry.After(time.Now().Add(wait+time.Minute)) {
+		if res.State != store.QueuePending || res.Attempts != attempt || retry.Before(before.Add(wait-time.Minute)) || retry.After(time.Now().Add(wait+time.Minute)) {
 			t.Errorf("Fail(attempt %d) = %+v, want pending retry in %v", attempt, res, wait)
 		}
 		// The head item blocks the workspace until it is due.
 		f.noClaim("backoff")
 		f.rewind(wait + time.Second)
 	}
-	f.status(tree.QueueStatus{Pending: 1, Parked: 1})
+	f.status(store.QueueStatus{Pending: 1, Parked: 1})
 	// Parked items are skipped: the queue moves on.
 	item := f.mustClaim(u2)
 	if err := f.s.Finish(f.ctx(), f.ws, u2, item.ClaimID); err != nil {
@@ -209,8 +210,8 @@ func testQueueAllWorkspaces(t *testing.T, b Backend) {
 	// Workspaces are tried by lowest open sequence; ours use sequences far
 	// below any other test's (which start at 1), so they come first.
 	f, g := newFixture(t, b), newFixture(t, b)
-	fu := f.put(tree.Message{Role: tree.RoleUser, Sequence: -200, Content: "f"})
-	gu := g.put(tree.Message{Role: tree.RoleUser, Sequence: -100, Content: "g"})
+	fu := f.put(store.Message{Role: tree.RoleUser, Sequence: -200, Content: "f"})
+	gu := g.put(store.Message{Role: tree.RoleUser, Sequence: -100, Content: "g"})
 	for _, x := range []struct {
 		f *fixture
 		u string

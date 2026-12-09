@@ -9,10 +9,11 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-func (f *fixture) exchange(x tree.NewExchange) tree.StoredExchange {
+func (f *fixture) exchange(x tree.NewExchange) store.StoredExchange {
 	f.t.Helper()
 	if x.ConversationID == "" {
 		x.ConversationID = f.conv
@@ -41,7 +42,7 @@ func testPutExchange(t *testing.T, b Backend) {
 	}
 	userID, answerID := strings.ToUpper(tree.NewUUID()), tree.NewUUID()
 	second := f.exchange(tree.NewExchange{User: tree.ExchangeText{ID: userID, Text: "두 번째"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "답"}}})
-	want := tree.StoredExchange{UserMessageID: strings.ToLower(userID), AssistantMessageIDs: []string{answerID}, Sequence: 4, Created: true, Queued: true}
+	want := store.StoredExchange{UserMessageID: strings.ToLower(userID), AssistantMessageIDs: []string{answerID}, Sequence: 4, Created: true, Queued: true}
 	if diff := cmp.Diff(want, second); diff != "" {
 		t.Errorf("second PutExchange mismatch (-want +got):\n%s", diff)
 	}
@@ -66,7 +67,7 @@ func testPutExchange(t *testing.T, b Backend) {
 	}
 
 	// Both user messages are queued in order.
-	f.status(tree.QueueStatus{Pending: 2})
+	f.status(store.QueueStatus{Pending: 2})
 	if ws, err := f.s.QueuedWorkspaces(f.ctx()); err != nil || !slices.Contains(ws, f.ws) {
 		t.Errorf("QueuedWorkspaces = %v, %v; want %s", ws, err, f.ws)
 	}
@@ -81,9 +82,9 @@ func testPutExchange(t *testing.T, b Backend) {
 		x      tree.NewExchange
 		target error
 	}{
-		{"assistant id reused", tree.NewExchange{User: tree.ExchangeText{Text: "x"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "y"}}}, tree.ErrInvalidSource},
-		{"user id is an answer", tree.NewExchange{User: tree.ExchangeText{ID: answerID, Text: "x"}}, tree.ErrInvalidSource},
-		{"other conversation", tree.NewExchange{ConversationID: tree.NewUUID(), User: tree.ExchangeText{ID: userID, Text: "x"}}, tree.ErrInvalidSource},
+		{"assistant id reused", tree.NewExchange{User: tree.ExchangeText{Text: "x"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "y"}}}, store.ErrInvalidSource},
+		{"user id is an answer", tree.NewExchange{User: tree.ExchangeText{ID: answerID, Text: "x"}}, store.ErrInvalidSource},
+		{"other conversation", tree.NewExchange{ConversationID: tree.NewUUID(), User: tree.ExchangeText{ID: userID, Text: "x"}}, store.ErrInvalidSource},
 		{"bad id", tree.NewExchange{User: tree.ExchangeText{ID: "nope", Text: "x"}}, tree.ErrSchema},
 		{"duplicate ids", tree.NewExchange{User: tree.ExchangeText{ID: answerID, Text: "x"}, Assistant: []tree.ExchangeText{{ID: answerID, Text: "y"}}}, tree.ErrSchema},
 		{"nul text", tree.NewExchange{User: tree.ExchangeText{Text: "a\x00b"}}, tree.ErrSchema},
@@ -99,7 +100,7 @@ func testPutExchange(t *testing.T, b Backend) {
 	if _, err := f.s.PutExchange(f.ctx(), "nope", tree.NewExchange{ConversationID: f.conv, User: tree.ExchangeText{Text: "x"}}); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("PutExchange(bad workspace) error = %v, want ErrSchema", err)
 	}
-	f.status(tree.QueueStatus{Pending: 1, Claimed: 1})
+	f.status(store.QueueStatus{Pending: 1, Claimed: 1})
 	if next := f.exchange(tree.NewExchange{User: tree.ExchangeText{Text: "세 번째"}}); next.Sequence != 6 {
 		t.Errorf("PutExchange after rejections: sequence %d, want 6", next.Sequence)
 	}
@@ -111,7 +112,7 @@ func testConcurrentExchanges(t *testing.T, b Backend) {
 	f, g := newFixture(t, b), newFixture(t, b)
 	const writers, each = 8, 5
 	var wg sync.WaitGroup
-	got := make([][]tree.StoredExchange, writers)
+	got := make([][]store.StoredExchange, writers)
 	errs := make([]error, writers)
 	for w := range writers {
 		conv := tree.NewUUID()
@@ -149,7 +150,7 @@ func testConcurrentExchanges(t *testing.T, b Backend) {
 			t.Fatalf("sequences = %v, want 1..%d without gaps or repeats", seqs, 2*writers*each)
 		}
 	}
-	f.status(tree.QueueStatus{Pending: writers * each})
+	f.status(store.QueueStatus{Pending: writers * each})
 }
 
 func testMemo(t *testing.T, b Backend) {

@@ -5,6 +5,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -25,12 +26,12 @@ func TestTurns(t *testing.T) {
 	var done replyResponse
 	w = f.do(ctx, "PUT", reply, `{"text":"브로커부터 시작하세요."}`)
 	decodeBody(t, w, &done)
-	if w.Code != http.StatusCreated || done.Outcome != tree.ReplyCreated || done.UserMessageID != turn.UserMessageID || !done.Queued {
+	if w.Code != http.StatusCreated || done.Outcome != store.ReplyCreated || done.UserMessageID != turn.UserMessageID || !done.Queued {
 		t.Fatalf("reply = %d %s", w.Code, w.Body)
 	}
 	w = f.do(ctx, "PUT", reply, `{"text":"브로커부터 시작하세요. 세 대."}`)
 	decodeBody(t, w, &done)
-	if w.Code != http.StatusOK || done.Outcome != tree.ReplyUpdated {
+	if w.Code != http.StatusOK || done.Outcome != store.ReplyUpdated {
 		t.Errorf("second reply = %d %s", w.Code, w.Body)
 	}
 
@@ -42,7 +43,7 @@ func TestTurns(t *testing.T) {
 	}
 	w = f.do(ctx, "PUT", reply, `{"text":"late"}`)
 	decodeBody(t, w, &done)
-	if w.Code != http.StatusOK || done.Outcome != tree.ReplyIgnored {
+	if w.Code != http.StatusOK || done.Outcome != store.ReplyIgnored {
 		t.Errorf("reply after growth = %d %s", w.Code, w.Body)
 	}
 

@@ -20,7 +20,7 @@ import (
 	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/jsstr"
 	"github.com/asheswook/topictree/internal/retrieval"
-	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/store"
 )
 
 // Upstream polling intervals.
@@ -39,9 +39,9 @@ type Store interface {
 	growth.Store
 	retrieval.Store
 	TreeVersion(ctx context.Context, workspace string) (string, error)
-	ClaimNext(ctx context.Context, workspace string) (tree.QueueItem, bool, error)
+	ClaimNext(ctx context.Context, workspace string) (store.QueueItem, bool, error)
 	Finish(ctx context.Context, workspace, userMessage, claim string) error
-	Fail(ctx context.Context, workspace, userMessage, claim, message string) (tree.FailResult, error)
+	Fail(ctx context.Context, workspace, userMessage, claim, message string) (store.FailResult, error)
 }
 
 // Embedder embeds texts; *embed.Client satisfies it.
@@ -160,7 +160,7 @@ func (w *Worker) step(ctx context.Context) (wait time.Duration, idle bool) {
 }
 
 // run grows one claimed item and finishes or fails it.
-func (w *Worker) run(ctx context.Context, item tree.QueueItem) time.Duration {
+func (w *Worker) run(ctx context.Context, item store.QueueItem) time.Duration {
 	started := time.Now()
 	result, err := w.grow(ctx, item)
 	if err == nil {
@@ -198,7 +198,7 @@ type releaser interface {
 // release gives back a claim whose growth was cut short by ctx, so the item
 // is retried after Release's 60 s instead of after the 10 min lease. Not
 // upstream: the daemon kept the lease.
-func (w *Worker) release(ctx context.Context, item tree.QueueItem) {
+func (w *Worker) release(ctx context.Context, item store.QueueItem) {
 	r, ok := w.Store.(releaser)
 	if !ok {
 		return
@@ -211,7 +211,7 @@ func (w *Worker) release(ctx context.Context, item tree.QueueItem) {
 
 // grow grows one exchange, re-reading the tree and retrying once when another
 // writer changed a node it read.
-func (w *Worker) grow(ctx context.Context, item tree.QueueItem) (growth.Result, error) {
+func (w *Worker) grow(ctx context.Context, item store.QueueItem) (growth.Result, error) {
 	memo := maps.Clone(w.Memo)
 	if memo == nil {
 		memo = map[string]int{}
@@ -225,7 +225,7 @@ func (w *Worker) grow(ctx context.Context, item tree.QueueItem) (growth.Result, 
 			Store: w.Store, Embedder: w.Embedder, Model: w.Model, Workspace: w.Workspace,
 			Memo: memo, Snapshot: s, UserMessageID: item.UserMessageID, Sequence: item.Sequence, NewID: w.newID,
 		})
-		if err != nil && attempt == 0 && errors.Is(err, tree.ErrStaleRevision) {
+		if err != nil && attempt == 0 && errors.Is(err, store.ErrStaleRevision) {
 			continue
 		}
 		if err == nil && w.SaveMemo != nil {

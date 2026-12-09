@@ -205,9 +205,9 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
   `m.sequence, user_message_id`; the head queue row by `sequence, id`; `claimNext(null)` workspaces by
   `min(sequence), workspace_id`; `readVectors` rows by `id` (upstream: no ORDER BY).
 - **`readVectors` element values** are what upstream gets from `embedding::text` + `JSON.parse`: each float32 printed
-  as its shortest round-trip decimal and parsed as float64 (`tree.ReadVector`), e.g. `0.1`, not
+  as its shortest round-trip decimal and parsed as float64 (`store.ReadVector`), e.g. `0.1`, not
   `float64(float32(0.1))`. Inputs are converted as pgvector does (`strtof` of `JSON.stringify`'s decimal,
-  `tree.StoreVector`).
+  `store.StoreVector`).
 - **Up-front input validation.** Upstream routes parse requests with zod before calling the store; Go stores do it
   themselves: non-UUID ids and bad vectors fail with `tree.ErrSchema` before any query (on SQLite nothing else would
   reject them). Text containing U+0000 is rejected (Postgres text/jsonb cannot hold it) and lone surrogates become
@@ -222,11 +222,11 @@ Packages `internal/postgres` and `internal/sqlite` each export `Store` with the 
 `ReadSources`, `ApplyOps`, `SetEmbeddings`, `ReadVectors`, `DenseSearch`, `Enqueue`, `EnqueueBackfill`, `ClaimNext`
 (`""` = all workspaces), `Finish`, `Fail`, `Release`, `RequeueParked`, `QueueStatus`, `Forget`, and for the
 service (docs/SERVICE.md) `PutExchange`, `QueuedWorkspaces`, `ReadMemo`, `SaveMemo`. Upstream's
-`DomainError` codes are sentinels in `tree` (`ErrStaleRevision`, `ErrInvalidSource`, `ErrInvalidEvidence`,
+`DomainError` codes are sentinels in `store` (`ErrStaleRevision`, `ErrInvalidSource`, `ErrInvalidEvidence`,
 `ErrInvalidOperation` wrapping the `*tree.Error`, `ErrStaleClaim`); zod failures stay `tree.ErrSchema`. A call cut
 short by its context returns an error satisfying `errors.Is(err, ctx.Err())`.
 
-The pure parts of `store.ts` live in `tree/store.go` and are shared: `AssembleSnapshot` (readSnapshot row
+The pure parts of `store.ts` live in package `store` and are shared: `AssembleSnapshot` (readSnapshot row
 assembly), `AssembleExchange` (loadExchanges per id), `CheckExpected`, `ApplyBatch` (evidence → texts → applyOps,
 error mapping), `PlanWrite` (drop step + `persist` as an ordered row diff), `ForgetTargets`, `ForgetImages`,
 `BatchResult`. Each store only runs SQL.
@@ -248,7 +248,7 @@ Schema mapping (`internal/postgres/schema.sql` is migration 064 with `IF NOT EXI
 | trigger `validate_knowledge_member` | same | two `BEFORE INSERT/UPDATE` triggers with `RAISE(ABORT)` |
 | trigger `immutable_knowledge_op` | same | `BEFORE UPDATE`/`BEFORE DELETE` triggers |
 | `pg_advisory_xact_lock(hashtextextended(ws:knowledge-tree))`, `…:knowledge-queue` | same | `BEGIN IMMEDIATE` (database-wide) |
-| `SET LOCAL hnsw.iterative_scan=relaxed_order; hnsw.ef_search=100` | same | exact scan in Go (`tree.CosineDistance`, clamped like pgvector) |
+| `SET LOCAL hnsw.iterative_scan=relaxed_order; hnsw.ef_search=100` | same | exact scan in Go (`store.CosineDistance`, clamped like pgvector) |
 
 Tests: `internal/storetest.Run(t, open)` is the contract suite; `postgres` runs it against a throwaway cluster
 (`initdb` into a temp dir, free port, one database per subtest cloned from a template) or `TOPICTREE_PG_DSN`, and skips
