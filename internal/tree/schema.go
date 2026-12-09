@@ -22,15 +22,6 @@ func QueueBackoffMS(attempts int) int {
 	return int(min(300_000, 5_000*math.Pow(2, float64(min(attempts, 6)))))
 }
 
-// Mode is the knowledge tree rollout mode of a run.
-type Mode string
-
-const (
-	ModeOff    Mode = "off"
-	ModeShadow Mode = "shadow"
-	ModeOn     Mode = "on"
-)
-
 // Evidence cites an exact quote of a message in an exchange.
 type Evidence struct {
 	UserMessageID string `json:"user_message_id"`
@@ -79,13 +70,6 @@ type Node struct {
 	EmbeddedSHA256  *string    `json:"embedded_sha256"`
 	CreatedSequence int        `json:"created_sequence"`
 	UpdatedSequence int        `json:"updated_sequence"`
-}
-
-// Member is one node membership row.
-type Member struct {
-	NodeID        string `json:"node_id"`
-	UserMessageID string `json:"user_message_id"`
-	Role          string `json:"role"`
 }
 
 // LinkKind is the kind of a link between two nodes.
@@ -182,19 +166,9 @@ type ApplyResult struct {
 	Logged    int            `json:"logged"`
 }
 
-type SearchRequest struct {
-	Text string `json:"text"`
-}
-
 type SearchHit struct {
 	ID    string  `json:"id"`
 	Score float64 `json:"score"`
-}
-
-type SearchResult struct {
-	Ranking  []SearchHit `json:"ranking"`
-	EmbedMS  float64     `json:"embed_ms"`
-	SearchMS float64     `json:"search_ms"`
 }
 
 type EmbedItem struct {
@@ -203,32 +177,10 @@ type EmbedItem struct {
 	SHA256 string `json:"sha256"`
 }
 
-type EmbedRequest struct {
-	Items []EmbedItem `json:"items"`
-}
-
-type EmbedTextsRequest struct {
-	Texts []string `json:"texts"`
-}
-
-type EmbedTextsResult struct {
-	Vectors [][]float64 `json:"vectors"`
-	EmbedMS float64     `json:"embed_ms"`
-}
-
-type VectorsRequest struct {
-	// nil means all live embedded nodes; an empty slice means no nodes.
-	NodeIDs []string `json:"node_ids,omitzero"`
-}
-
 type StoredVector struct {
 	ID     string    `json:"id"`
 	SHA256 string    `json:"sha256"`
 	Vector []float64 `json:"vector"`
-}
-
-type VectorsResult struct {
-	Vectors []StoredVector `json:"vectors"`
 }
 
 type EmbedResult struct {
@@ -266,10 +218,6 @@ type TreeSelection struct {
 	Rationale  string   `json:"rationale"`
 }
 
-type SourcesRequest struct {
-	UserMessageIDs []string `json:"user_message_ids"`
-}
-
 type SourceMessage struct {
 	MessageID string `json:"message_id"`
 	Role      string `json:"role"`
@@ -285,10 +233,6 @@ type ExchangeSource struct {
 	Messages       []SourceMessage `json:"messages"`
 }
 
-type SourcesResult struct {
-	Exchanges []ExchangeSource `json:"exchanges"`
-}
-
 type QueueItem struct {
 	UserMessageID  string `json:"user_message_id"`
 	ConversationID string `json:"conversation_id"`
@@ -296,21 +240,6 @@ type QueueItem struct {
 	Attempts       int    `json:"attempts"`
 	ClaimID        string `json:"claim_id"`
 	ClaimedUntil   string `json:"claimed_until"`
-}
-
-type EnqueueRequest struct {
-	UserMessageID string `json:"user_message_id"`
-}
-
-type FinishRequest struct {
-	UserMessageID string `json:"user_message_id"`
-	ClaimID       string `json:"claim_id"`
-}
-
-type FailRequest struct {
-	UserMessageID string `json:"user_message_id"`
-	ClaimID       string `json:"claim_id"`
-	Error         string `json:"error"`
 }
 
 type QueueStatus struct {

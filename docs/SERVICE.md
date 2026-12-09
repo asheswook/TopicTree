@@ -69,11 +69,10 @@ Error mapping is one switch at the HTTP edge (`server.fail`). Errors carry a bod
 | body over `-max-body` | 413 |
 | unknown node, unknown or expired turn (`ErrUnknownTurn`) | 404 |
 | `ErrInvalidSource` (for example a message id reused by another message), `ErrInvalidEvidence`, `ErrInvalidOperation`, `ErrStaleRevision`, `ErrStaleClaim` | 409 |
-| judge or embedding unavailable | 503 |
 | ctx cancelled (client gone) | nothing written |
 | anything else | 500, logged |
 
-Recall itself never returns 503: retrieval failures that are not cancellation give `{text:null}`, as below.
+Judge and embedding failures never reach a status: retrieval failures that are not cancellation give `{text:null}`, as below.
 
 ## Running it
 

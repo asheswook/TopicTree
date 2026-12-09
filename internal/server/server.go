@@ -16,8 +16,6 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/asheswook/topictree/internal/clef"
-	"github.com/asheswook/topictree/internal/embed"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/tree"
 	"github.com/asheswook/topictree/internal/worker"
@@ -157,8 +155,6 @@ func (s *Server) fail(w http.ResponseWriter, r *http.Request, err error) {
 		errors.Is(err, tree.ErrInvalidOperation), errors.Is(err, tree.ErrStaleRevision),
 		errors.Is(err, tree.ErrStaleClaim):
 		status = http.StatusConflict
-	case errors.Is(err, clef.ErrUnavailable), errors.Is(err, embed.ErrUnavailable):
-		status = http.StatusServiceUnavailable
 	default:
 		s.log().Error("http.failed", "method", r.Method, "path", r.URL.Path, "error", err.Error())
 		s.write(w, http.StatusInternalServerError, errorBody{"internal error"})
