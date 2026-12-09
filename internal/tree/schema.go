@@ -3,6 +3,7 @@ package tree
 import (
 	"context"
 	"math"
+	"time"
 )
 
 // Limits and timeouts from schema.ts.
@@ -19,10 +20,23 @@ const (
 	QueueMaxAttempts = 8
 )
 
+// The millisecond constants above are upstream's values, checked against
+// schema.json; these are the same durations as time.Duration.
+const (
+	ClefTimeout = ClefTimeoutMS * time.Millisecond
+	AuxTimeout  = AuxTimeoutMS * time.Millisecond
+	QueueLease  = QueueLeaseMS * time.Millisecond
+)
+
 // QueueBackoffMS is the retry wait after the n-th failed attempt
-// (n = attempts already started, >= 1).
+// (n = attempts already started, >= 1), in milliseconds as upstream.
 func QueueBackoffMS(attempts int) int {
 	return int(min(300_000, 5_000*math.Pow(2, float64(min(attempts, 6)))))
+}
+
+// QueueBackoff is QueueBackoffMS as a time.Duration.
+func QueueBackoff(attempts int) time.Duration {
+	return time.Duration(QueueBackoffMS(attempts)) * time.Millisecond
 }
 
 // EmbedFunc embeds texts (bge-m3): one vector of KnowledgeEmbeddingDimensions
@@ -176,12 +190,6 @@ type ApplyResult struct {
 type SearchHit struct {
 	ID    string  `json:"id"`
 	Score float64 `json:"score"`
-}
-
-type EmbedItem struct {
-	NodeID string `json:"node_id"`
-	Text   string `json:"text"`
-	SHA256 string `json:"sha256"`
 }
 
 type Turn struct {

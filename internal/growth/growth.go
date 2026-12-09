@@ -377,12 +377,13 @@ func (c *run) exchangeVecs(ctx context.Context, ids []string) ([][]float64, erro
 // refreshVecs embeds live nodes whose stored vector is missing or stale
 // (text changed) and stores them.
 func (c *run) refreshVecs(ctx context.Context) error {
-	var stale []tree.EmbedItem
+	type embedItem struct{ NodeID, Text, SHA256 string }
+	var stale []embedItem
 	for _, n := range c.s.Live() {
 		text := tree.EmbedText(n)
 		sha := tree.SHA256Hex(text)
 		if _, ok := c.vec[n.ID]; n.EmbeddedSHA256 == nil || *n.EmbeddedSHA256 != sha || !ok {
-			stale = append(stale, tree.EmbedItem{NodeID: n.ID, Text: text, SHA256: sha})
+			stale = append(stale, embedItem{NodeID: n.ID, Text: text, SHA256: sha})
 		}
 	}
 	for i := 0; i < len(stale); i += 32 {
@@ -404,7 +405,7 @@ func (c *run) refreshVecs(ctx context.Context) error {
 		}
 		// upstream: client.embed(...).catch(() => undefined); a vector that
 		// is not stored is embedded again by the next refresh.
-		_, _ = c.ws.SetEmbeddings(ctx, items)
+		_, _, _ = c.ws.SetEmbeddings(ctx, items)
 		for _, b := range batch {
 			if n := c.s.Node(b.NodeID); n != nil {
 				n.EmbeddedSHA256 = new(b.SHA256)

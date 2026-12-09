@@ -79,7 +79,7 @@ type roundTrip func(*http.Request) (*http.Response, error)
 
 func (f roundTrip) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// A Clef call that does not answer is cut at tree.ClefTimeoutMS.
+// A Clef call that does not answer is cut at tree.ClefTimeout.
 func TestClientTimeout(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		hang := roundTrip(func(r *http.Request) (*http.Response, error) {
@@ -92,8 +92,8 @@ func TestClientTimeout(t *testing.T) {
 		if !errors.Is(err, clef.ErrUnavailable) {
 			t.Errorf("Judge error = %v, want ErrUnavailable", err)
 		}
-		if got := time.Since(start); got != tree.ClefTimeoutMS*time.Millisecond {
-			t.Errorf("Judge returned after %v, want %v", got, tree.ClefTimeoutMS*time.Millisecond)
+		if got := time.Since(start); got != tree.ClefTimeout {
+			t.Errorf("Judge returned after %v, want %v", got, tree.ClefTimeout)
 		}
 	})
 }

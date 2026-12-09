@@ -244,10 +244,13 @@ short by its context returns an error satisfying `errors.Is(err, ctx.Err())`.
 The pure parts of `store.ts` live in package `store` and are shared: `AssembleSnapshot` (readSnapshot row
 assembly), `AssembleExchange` (loadExchanges per id), `CheckExpected`, `ApplyBatch` (evidence → texts → applyOps,
 error mapping), `PlanWrite` (drop step + `persist` as an ordered row diff), `ForgetTargets`, `ForgetImages`,
-`BatchResult`, and the shared column codec (`JSONColumn`, `StoreVector`, `ReadVector`, `ISOTime`,
+`BatchResult`, and the shared column codec (`JSONColumn`, `StoreVector`, `ReadVector`,
 `CosineDistance`, `TextColumn`), and the store inputs with their checks (`NewExchange`/`CheckExchange`,
 `AgentTurn`/`TurnKey` with `Check`, `CheckReply`). Each store only
-runs SQL.
+runs SQL. Store results use Go types where upstream used JSON: `QueueItem.ClaimedUntil` and
+`FailResult.RetryAt` are `time.Time` (UTC; upstream sent ISO strings), `SetEmbeddings` returns the stored and stale
+ids (upstream's always-zero `embed_ms` is dropped), and the durations have `time.Duration` forms next to the
+golden-pinned millisecond constants (`tree.QueueLease`, `tree.QueueBackoff(n)`, `tree.ClefTimeout`, `tree.AuxTimeout`).
 
 Schema mapping (`internal/postgres/schema.sql` is migration 064 with `IF NOT EXISTS`, no `assistant.` prefix;
 `internal/sqlite/schema.sql` translates it):

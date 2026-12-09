@@ -1,28 +1,24 @@
 package store
 
+import "time"
+
 // StoredVector is a node's stored embedding and the hash of the text it embeds.
 type StoredVector struct {
-	ID     string    `json:"id"`
-	SHA256 string    `json:"sha256"`
-	Vector []float64 `json:"vector"`
+	ID     string
+	SHA256 string
+	Vector []float64
 }
 
-// EmbedResult lists the nodes whose vectors SetEmbeddings stored and the
-// stale ones it skipped.
-type EmbedResult struct {
-	Stored  []string `json:"stored"`
-	Stale   []string `json:"stale"`
-	EmbedMS float64  `json:"embed_ms"`
-}
-
-// QueueItem is a claimed growth queue row.
+// QueueItem is a claimed growth queue row. ClaimedUntil is when the lease
+// ends; Postgres reports it to the microsecond, SQLite to the microsecond of
+// the Go clock.
 type QueueItem struct {
-	UserMessageID  string `json:"user_message_id"`
-	ConversationID string `json:"conversation_id"`
-	Sequence       int    `json:"sequence"`
-	Attempts       int    `json:"attempts"`
-	ClaimID        string `json:"claim_id"`
-	ClaimedUntil   string `json:"claimed_until"`
+	UserMessageID  string
+	ConversationID string
+	Sequence       int
+	Attempts       int
+	ClaimID        string
+	ClaimedUntil   time.Time
 }
 
 // QueueStatus counts a workspace's queue rows by state.

@@ -96,11 +96,11 @@ func testQueueOrder(t *testing.T, b Backend) {
 	if diff := cmp.Diff(want, item); diff != "" {
 		t.Errorf("ClaimNext mismatch (-want +got):\n%s", diff)
 	}
-	until, err := time.Parse(time.RFC3339Nano, item.ClaimedUntil)
-	if err != nil || !strings.HasSuffix(item.ClaimedUntil, "Z") || len(item.ClaimedUntil) != len("2006-01-02T15:04:05.000Z") {
-		t.Errorf("ClaimedUntil = %q (%v), want an ISO time with milliseconds", item.ClaimedUntil, err)
+	until := item.ClaimedUntil
+	if until.Location() != time.UTC {
+		t.Errorf("ClaimedUntil = %v, want UTC", until)
 	}
-	lease := time.Duration(tree.QueueLeaseMS) * time.Millisecond
+	lease := tree.QueueLease
 	if until.Before(start.Add(lease-time.Minute)) || until.After(time.Now().Add(lease+time.Minute)) {
 		t.Errorf("ClaimedUntil = %v, want about now + %v", until, lease)
 	}
@@ -173,17 +173,14 @@ func testQueueRetry(t *testing.T, b Backend) {
 		if err != nil {
 			t.Fatalf("Fail: %v", err)
 		}
-		retry, perr := time.Parse(time.RFC3339Nano, res.RetryAt)
-		if perr != nil {
-			t.Fatalf("RetryAt %q: %v", res.RetryAt, perr)
-		}
+		retry := res.RetryAt
 		if attempt == tree.QueueMaxAttempts {
 			if res.State != store.QueueParked || res.Attempts != attempt {
 				t.Errorf("last Fail = %+v, want parked", res)
 			}
 			break
 		}
-		wait := time.Duration(tree.QueueBackoffMS(attempt)) * time.Millisecond
+		wait := tree.QueueBackoff(attempt)
 		if res.State != store.QueuePending || res.Attempts != attempt || retry.Before(before.Add(wait-time.Minute)) || retry.After(time.Now().Add(wait+time.Minute)) {
 			t.Errorf("Fail(attempt %d) = %+v, want pending retry in %v", attempt, res, wait)
 		}

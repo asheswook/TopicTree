@@ -4,7 +4,7 @@
 // types (messages, exchanges, queue items, turns, vectors) and the checks of
 // store inputs (CheckExchange, AgentTurn.Check, CheckReply); the sentinel
 // errors for upstream's DomainError codes; the column encodings (JSONColumn,
-// TextColumn, StoreVector, ReadVector, ISOTime, CosineDistance); and the
+// TextColumn, StoreVector, ReadVector, CosineDistance); and the
 // pure parts of upstream store.ts (row assembly for readSnapshot and
 // loadExchanges, the row diff of persist, forget images). It does no I/O.
 package store
@@ -79,16 +79,16 @@ type Message struct {
 
 // EnqueueResult reports whether Enqueue created a queue row, and its state.
 type EnqueueResult struct {
-	Created bool   `json:"created"`
-	State   string `json:"state"`
+	Created bool
+	State   string
 }
 
 // FailResult is the queue state after a failed attempt: QueuePending with a
 // retry time, or QueueParked once QueueMaxAttempts attempts were made.
 type FailResult struct {
-	State    string `json:"state"`
-	Attempts int    `json:"attempts"`
-	RetryAt  string `json:"retry_at"`
+	State    string
+	Attempts int
+	RetryAt  time.Time
 }
 
 // ForgetResult lists the surviving nodes a forget changed and the nodes it
@@ -392,9 +392,9 @@ func ForgetTargets(s tree.Snapshot, users []string) []string {
 // NodeVector is one embedding to store for a node: the vector of the text
 // whose tree.SHA256Hex is SHA256.
 type NodeVector struct {
-	NodeID string    `json:"node_id"`
-	SHA256 string    `json:"sha256"`
-	Vector []float64 `json:"vector"`
+	NodeID string
+	SHA256 string
+	Vector []float64
 }
 
 // StoreVector converts a vector to what pgvector stores for it, after
@@ -443,11 +443,6 @@ func CosineDistance(a, b []float32) float64 {
 		sim = -1
 	}
 	return 1 - sim
-}
-
-// ISOTime formats t like JavaScript's Date#toISOString (UTC, milliseconds).
-func ISOTime(t time.Time) string {
-	return t.UTC().Truncate(time.Millisecond).Format("2006-01-02T15:04:05.000Z")
 }
 
 // JSONColumn is JSON.stringify(v) for a json column. Like Postgres jsonb, it

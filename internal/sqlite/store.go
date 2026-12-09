@@ -859,17 +859,17 @@ func decodeVector(b []byte) ([]float32, error) {
 // SetEmbeddings stores each vector only if its node exists, is not merged and
 // its current embed text still hashes to the item's sha256; other items are
 // reported stale. A vector that is not 1024 finite numbers fails the whole
-// call with tree.ErrSchema. EmbedMS is zero.
-func (w *Workspace) SetEmbeddings(ctx context.Context, items []store.NodeVector) (store.EmbedResult, error) {
+// call with tree.ErrSchema.
+func (w *Workspace) SetEmbeddings(ctx context.Context, items []store.NodeVector) (stored, stale []string, err error) {
 	ids := make([]string, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.NodeID)
 	}
 	if err := tree.CheckIDs(ids...); err != nil {
-		return store.EmbedResult{}, err
+		return nil, nil, err
 	}
-	result := store.EmbedResult{Stored: []string{}, Stale: []string{}}
-	err := w.s.write(ctx, func(tx *sql.Tx, _ int64) error {
+	stored, stale = []string{}, []string{}
+	err = w.s.write(ctx, func(tx *sql.Tx, _ int64) error {
 		nodes, err := collect(ctx, tx, func(r *sql.Rows) (n tree.Node, err error) {
 			var aliases, summary string
 			if err = r.Scan(&n.ID, &n.Title, &aliases, &summary, &n.Status); err != nil {
@@ -890,7 +890,7 @@ func (w *Workspace) SetEmbeddings(ctx context.Context, items []store.NodeVector)
 		for _, it := range items {
 			n, ok := byID[it.NodeID]
 			if !ok || n.Status == tree.NodeMerged || tree.SHA256Hex(tree.EmbedText(n)) != it.SHA256 {
-				result.Stale = append(result.Stale, it.NodeID)
+				stale = append(stale, it.NodeID)
 				continue
 			}
 			v, err := store.StoreVector(it.Vector)
@@ -900,14 +900,14 @@ func (w *Workspace) SetEmbeddings(ctx context.Context, items []store.NodeVector)
 			if _, err := tx.ExecContext(ctx, `UPDATE knowledge_nodes SET embedding=?,embedded_sha256=? WHERE workspace_id=? AND id=?`, encodeVector(v), it.SHA256, w.id, it.NodeID); err != nil {
 				return err
 			}
-			result.Stored = append(result.Stored, it.NodeID)
+			stored = append(stored, it.NodeID)
 		}
 		return nil
 	})
 	if err != nil {
-		return store.EmbedResult{}, wrap(ctx, "set embeddings", err)
+		return nil, nil, wrap(ctx, "set embeddings", err)
 	}
-	return result, nil
+	return stored, stale, nil
 }
 
 type storedVector struct {
@@ -1089,7 +1089,7 @@ func (w *Workspace) ClaimNext(ctx context.Context) (item store.QueueItem, ok boo
 		if err != nil {
 			return err
 		}
-		item.ClaimedUntil, ok = store.ISOTime(time.UnixMicro(claimedUntil)), true
+		item.ClaimedUntil, ok = time.UnixMicro(claimedUntil).UTC(), true
 		return nil
 	})
 	if err != nil {
@@ -1127,7 +1127,7 @@ func staleClaim(r sql.Result, err error) error {
 	return nil
 }
 
-// Fail records a failed attempt: the item waits tree.QueueBackoffMS(attempts)
+// Fail records a failed attempt: the item waits tree.QueueBackoff(attempts)
 // and is retried, or, once tree.QueueMaxAttempts attempts were made, is parked
 // and the workspace's queue moves on. The error text is cut to 2000 UTF-16
 // units. It fails with store.ErrStaleClaim unless the claim is still held.
@@ -1160,7 +1160,7 @@ func (w *Workspace) Fail(ctx context.Context, item store.QueueItem, message stri
 		if err != nil {
 			return err
 		}
-		result = store.FailResult{State: state, Attempts: attempts, RetryAt: store.ISOTime(time.UnixMicro(retry))}
+		result = store.FailResult{State: state, Attempts: attempts, RetryAt: time.UnixMicro(retry).UTC()}
 		return nil
 	})
 	return result, wrap(ctx, "fail", err)

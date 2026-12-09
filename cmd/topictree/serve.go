@@ -122,7 +122,7 @@ func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
 		if !cf {
 			return nil, 0, nil // reported with the missing credentials
 		}
-		return &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeoutMS * time.Millisecond}}, gate(tree.ClefConfidence), nil
+		return &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeout}}, gate(tree.ClefConfidence), nil
 	case "none":
 		return nil, 0, nil
 	}

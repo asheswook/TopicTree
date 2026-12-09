@@ -129,8 +129,8 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 					items = append(items, store.NodeVector{NodeID: n.ID, SHA256: sha, Vector: scripted.Embed(g.Vocab, text)})
 				}
 			}
-			if r, err := ws.SetEmbeddings(ctx, items); err != nil || len(r.Stale) != 0 {
-				t.Fatalf("SetEmbeddings = %+v, %v", r, err)
+			if _, stale, err := ws.SetEmbeddings(ctx, items); err != nil || len(stale) != 0 {
+				t.Fatalf("SetEmbeddings = %v stale, %v", stale, err)
 			}
 		}
 	}

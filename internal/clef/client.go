@@ -22,7 +22,7 @@ type Client struct {
 	// BaseURL defaults to workersai.DefaultBaseURL.
 	BaseURL string
 	// HTTP defaults to http.DefaultClient. Each call has its own
-	// tree.ClefTimeoutMS timeout.
+	// tree.ClefTimeout timeout.
 	HTTP *http.Client
 }
 
@@ -43,7 +43,7 @@ func (c *Client) Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw,
 		return tree.ClefRaw{}, fmt.Errorf("clef: body: %w", err)
 	}
 	start := time.Now()
-	data, err := workersai.Run(ctx, c.HTTP, c.BaseURL, c.Account, c.Token, "@cf/cloudflare/clef", body, tree.ClefTimeoutMS*time.Millisecond)
+	data, err := workersai.Run(ctx, c.HTTP, c.BaseURL, c.Account, c.Token, "@cf/cloudflare/clef", body, tree.ClefTimeout)
 	if err != nil {
 		if ctx.Err() != nil {
 			return tree.ClefRaw{}, fmt.Errorf("%w: %w", ErrUnavailable, ctx.Err())

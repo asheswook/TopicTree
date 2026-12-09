@@ -24,7 +24,10 @@ type Workspace interface {
 	ApplyOps(ctx context.Context, req tree.ApplyRequest) (tree.ApplyResult, error)
 	Forget(ctx context.Context, ids []string) (ForgetResult, error)
 
-	// Messages and exchanges.
+	// Messages and exchanges. PutMessage, like Enqueue and EnqueueBackfill
+	// below, keeps upstream store.ts's surface; this product stores
+	// messages with PutExchange and RecordTurn/CompleteTurn and uses those
+	// three to seed tests.
 	PutMessage(ctx context.Context, m Message) error
 	PutExchange(ctx context.Context, x NewExchange) (StoredExchange, error)
 	ReadSources(ctx context.Context, ids []string) ([]tree.ExchangeSource, error)
@@ -44,7 +47,7 @@ type Workspace interface {
 	QueueStatus(ctx context.Context) (QueueStatus, error)
 
 	// Node embeddings.
-	SetEmbeddings(ctx context.Context, items []NodeVector) (EmbedResult, error)
+	SetEmbeddings(ctx context.Context, items []NodeVector) (stored, stale []string, err error)
 	ReadVectors(ctx context.Context, ids []string) ([]StoredVector, error)
 	DenseSearch(ctx context.Context, vector []float64, limit int) ([]tree.SearchHit, error)
 

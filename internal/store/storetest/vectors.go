@@ -26,13 +26,16 @@ func angle(deg float64) []float64 {
 	return unit(math.Cos(r), math.Sin(r))
 }
 
-func (f *fixture) embed(items ...store.NodeVector) store.EmbedResult {
+// embedded is what SetEmbeddings reports.
+type embedded struct{ Stored, Stale []string }
+
+func (f *fixture) embed(items ...store.NodeVector) embedded {
 	f.t.Helper()
-	res, err := f.s.SetEmbeddings(f.ctx(), items)
+	stored, stale, err := f.s.SetEmbeddings(f.ctx(), items)
 	if err != nil {
 		f.t.Fatalf("SetEmbeddings: %v", err)
 	}
-	return res
+	return embedded{stored, stale}
 }
 
 func (f *fixture) item(id string, v []float64) store.NodeVector {
@@ -60,7 +63,7 @@ func testEmbeddings(t *testing.T, b Backend) {
 	missing := store.NodeVector{NodeID: tree.NewUUID(), SHA256: itemA.SHA256, Vector: v}
 	version := f.version()
 	res := f.embed(itemA, wrong, itemC, missing)
-	want := store.EmbedResult{Stored: []string{A}, Stale: []string{B, C, missing.NodeID}}
+	want := embedded{Stored: []string{A}, Stale: []string{B, C, missing.NodeID}}
 	if diff := cmp.Diff(want, res); diff != "" {
 		t.Errorf("SetEmbeddings mismatch (-want +got):\n%s", diff)
 	}
@@ -116,11 +119,11 @@ func testEmbeddings(t *testing.T, b Backend) {
 
 	for _, bad := range [][]float64{unit(1, 0)[:10], unit(math.NaN(), 0), unit(math.Inf(1), 0), unit(1e39, 0)} {
 		item := f.item(A, bad)
-		if _, err := f.s.SetEmbeddings(f.ctx(), []store.NodeVector{item}); err == nil {
+		if _, _, err := f.s.SetEmbeddings(f.ctx(), []store.NodeVector{item}); err == nil {
 			t.Errorf("SetEmbeddings(bad vector %v...) succeeded, want an error", bad[:2])
 		}
 	}
-	if _, err := f.s.SetEmbeddings(f.ctx(), []store.NodeVector{{NodeID: "x", Vector: v}}); !errors.Is(err, tree.ErrSchema) {
+	if _, _, err := f.s.SetEmbeddings(f.ctx(), []store.NodeVector{{NodeID: "x", Vector: v}}); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("SetEmbeddings(bad id) error = %v, want ErrSchema", err)
 	}
 }

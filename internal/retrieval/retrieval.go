@@ -73,7 +73,7 @@ type Retriever struct {
 	// Aux is the small language model asked in parallel with the judge; nil
 	// means none.
 	Aux fncall.Model
-	// AuxTimeout bounds one Aux decision; 0 means tree.AuxTimeoutMS.
+	// AuxTimeout bounds one Aux decision; 0 means tree.AuxTimeout.
 	AuxTimeout time.Duration
 }
 
@@ -338,7 +338,7 @@ func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot f
 	if r.Aux != nil {
 		timeout := r.AuxTimeout
 		if timeout == 0 {
-			timeout = tree.AuxTimeoutMS * time.Millisecond
+			timeout = tree.AuxTimeout
 		}
 		go func() {
 			t := time.Now()
