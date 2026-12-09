@@ -84,14 +84,14 @@ func newMCPServer(c *client) *mcp.Server {
 		if strings.TrimSpace(in.Query) == "" {
 			return nil, nil, errors.New("query is empty")
 		}
-		res, err := c.recall(ctx, in.Query, tree.ConversationID("mcp", c.workspace), in.MaxBytes)
+		packet, ok, err := c.recall(ctx, recallQuery{in.Query, tree.ConversationID("mcp", c.workspace), in.MaxBytes})
 		if err != nil {
 			return nil, nil, err
 		}
-		if res == nil {
+		if !ok {
 			return text("No memory matched."), nil, nil
 		}
-		return text(*res), nil, nil
+		return text(packet), nil, nil
 	})
 
 	mcp.AddTool(s, &mcp.Tool{

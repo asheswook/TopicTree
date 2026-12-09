@@ -15,6 +15,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/deliver"
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -162,17 +163,17 @@ func inject(ctx context.Context, c *client, agent string, in hookEvent) (string,
 	if agent == "codex" {
 		budget = codexMaxBytes
 	}
-	var res *string
+	var text string
+	var ok bool
 	var err error
 	if key := in.turnKey(agent); key != "" {
-		res, err = c.turn(ctx, agent, in.SessionID, key, in.Prompt, budget)
+		text, ok, err = c.turn(ctx, store.TurnKey{Agent: agent, Session: in.SessionID, Key: key}, in.Prompt, budget)
 	} else {
-		res, err = c.recall(ctx, in.Prompt, tree.ConversationID(agent, in.SessionID), budget)
+		text, ok, err = c.recall(ctx, recallQuery{in.Prompt, tree.ConversationID(agent, in.SessionID), budget})
 	}
-	if err != nil || res == nil {
+	if err != nil || !ok {
 		return "", err
 	}
-	text := *res
 	if agent == "claude" {
 		if text, err = fitChars(text, claudeMaxChars); err != nil {
 			return "", err
@@ -218,7 +219,7 @@ func record(ctx context.Context, c *client, agent string, in hookEvent) error {
 	if in.HookEventName == "StopFailure" || in.LastAssistantMessage == nil || strings.TrimSpace(*in.LastAssistantMessage) == "" || key == "" || in.SessionID == "" {
 		return nil
 	}
-	err := c.reply(ctx, agent, in.SessionID, key, *in.LastAssistantMessage)
+	err := c.reply(ctx, store.TurnKey{Agent: agent, Session: in.SessionID, Key: key}, *in.LastAssistantMessage)
 	if se, ok := errors.AsType[*statusError](err); ok && se.Status == 404 {
 		// The prompt was never recorded (the service was down at prompt
 		// time, or the turn is older than the TTL): nothing to pair with.

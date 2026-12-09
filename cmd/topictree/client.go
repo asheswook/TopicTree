@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -165,40 +166,58 @@ func (c *client) call(ctx context.Context, method, path string, in, out any) err
 // The typed calls, one per route the hook and the MCP server use. Request
 // bodies are the server's request types (internal/server), field for field.
 
-// recall asks for the reference packet for query; nil when nothing matched.
-func (c *client) recall(ctx context.Context, query, conversation string, maxBytes int) (*string, error) {
-	in := struct {
-		Query          string `json:"query"`
-		ConversationID string `json:"conversation_id"`
-		MaxBytes       int    `json:"max_bytes"`
-	}{query, conversation, maxBytes}
-	var out struct {
-		Text *string `json:"text"`
-	}
-	err := c.call(ctx, "POST", "/recall", in, &out)
-	return out.Text, err
+// recallQuery is one recall: the question, the conversation it belongs to
+// and the injection budget in bytes (0: the service's default).
+type recallQuery struct {
+	Text           string `json:"query"`
+	ConversationID string `json:"conversation_id"`
+	MaxBytes       int    `json:"max_bytes"`
 }
 
-// turn records prompt as the pending turn key of an agent session and
-// returns its recall packet; nil when nothing matched.
-func (c *client) turn(ctx context.Context, agent, session, key, prompt string, maxBytes int) (*string, error) {
+// packet is the answer of recall and turns: the reference packet, or null.
+type packet struct {
+	Text *string `json:"text"`
+}
+
+func (p packet) result() (string, bool) {
+	if p.Text == nil {
+		return "", false
+	}
+	return *p.Text, true
+}
+
+// recall asks for the reference packet for q; ok is false when nothing
+// matched.
+func (c *client) recall(ctx context.Context, q recallQuery) (text string, ok bool, err error) {
+	var out packet
+	if err := c.call(ctx, "POST", "/recall", q, &out); err != nil {
+		return "", false, err
+	}
+	text, ok = out.result()
+	return text, ok, nil
+}
+
+// turn records prompt as the pending turn k and returns its recall packet;
+// ok is false when nothing matched.
+func (c *client) turn(ctx context.Context, k store.TurnKey, prompt string, maxBytes int) (text string, ok bool, err error) {
 	in := struct {
 		Agent     string `json:"agent"`
 		SessionID string `json:"session_id"`
 		TurnKey   string `json:"turn_key"`
 		Prompt    string `json:"prompt"`
 		MaxBytes  int    `json:"max_bytes"`
-	}{agent, session, key, prompt, maxBytes}
-	var out struct {
-		Text *string `json:"text"`
+	}{k.Agent, k.Session, k.Key, prompt, maxBytes}
+	var out packet
+	if err := c.call(ctx, "POST", "/turns", in, &out); err != nil {
+		return "", false, err
 	}
-	err := c.call(ctx, "POST", "/turns", in, &out)
-	return out.Text, err
+	text, ok = out.result()
+	return text, ok, nil
 }
 
-// reply completes a recorded turn with the assistant's reply.
-func (c *client) reply(ctx context.Context, agent, session, key, text string) error {
-	path := "/turns/" + url.PathEscape(agent) + "/" + url.PathEscape(session) + "/" + url.PathEscape(key) + "/reply"
+// reply completes the recorded turn k with the assistant's reply.
+func (c *client) reply(ctx context.Context, k store.TurnKey, text string) error {
+	path := "/turns/" + url.PathEscape(k.Agent) + "/" + url.PathEscape(k.Session) + "/" + url.PathEscape(k.Key) + "/reply"
 	in := struct {
 		Text string `json:"text"`
 	}{text}
