@@ -51,13 +51,10 @@ type Server struct {
 	recalls atomic.Int64
 	notify  chan struct{} // wake → Run, buffered 1
 
-	// mu guards spaces, drains and woken.
+	// mu guards spaces and woken.
 	mu     sync.Mutex
 	spaces map[string]*space
-	// drains holds the running drains; a true value asks the drain to claim
-	// again before it ends (a wake arrived while it was finishing).
-	drains map[string]bool
-	woken  map[string]bool
+	woken  map[string]bool // wakes Run has not seen yet
 }
 
 // New returns a Server on a store. open returns the store's handle of a
@@ -75,7 +72,7 @@ func New(open func(id string) (store.Workspace, error), queued func(ctx context.
 	return &Server{
 		open: open, queued: queued, token: token,
 		notify: make(chan struct{}, 1),
-		spaces: map[string]*space{}, drains: map[string]bool{}, woken: map[string]bool{},
+		spaces: map[string]*space{}, woken: map[string]bool{},
 	}, nil
 }
 

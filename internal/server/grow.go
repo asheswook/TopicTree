@@ -45,7 +45,7 @@ type space struct {
 	// memo is the growth memo (rejected merge pairs, split and parent
 	// decisions). It is read from the store before the first drain
 	// (memoLoaded), replaced after each successful growth, and used only by
-	// the workspace's one drain.
+	// the workspace's one goroutine in Run.
 	memo       map[string]int
 	memoLoaded bool
 }
@@ -79,18 +79,34 @@ func (s *Server) wake(id string) {
 	}
 }
 
-// Run grows queued exchanges until ctx ends, then waits for every drain to
-// return and returns nil. It looks for workspaces with open queue items
-// every 30 s and whenever an exchange is stored or requeued, and drains each
-// one (one at a time per workspace) until a claim finds nothing to run. When
-// ctx ends, growth in progress is cancelled and its claim released. With a
-// nil Grower, Run returns nil at once.
+// Run grows queued exchanges until ctx ends, then waits for its goroutines
+// and returns nil. It looks for workspaces with open queue items every 30 s
+// and whenever an exchange is stored or requeued. Each such workspace gets
+// one goroutine for the rest of Run, which drains the workspace's queue
+// (one item at a time) until a claim finds nothing to run, then waits for
+// the next poll or wake. When ctx ends, growth in progress is cancelled and
+// its claim released. With a nil Grower, Run returns nil at once.
 func (s *Server) Run(ctx context.Context) error {
 	if s.Grower == nil {
 		return nil
 	}
 	var wg sync.WaitGroup
 	defer wg.Wait()
+	// wakes holds each tended workspace's wake channel (buffer 1: a wake
+	// that arrives while the workspace drains makes it drain again).
+	wakes := map[string]chan struct{}{}
+	poke := func(id string) {
+		ch, ok := wakes[id]
+		if !ok {
+			ch = make(chan struct{}, 1)
+			wakes[id] = ch
+			wg.Go(func() { s.tend(ctx, id, ch) })
+		}
+		select {
+		case ch <- struct{}{}:
+		default: // a wake is already pending
+		}
+	}
 	poll := time.NewTicker(idlePoll)
 	defer poll.Stop()
 	scan := true
@@ -108,9 +124,7 @@ func (s *Server) Run(ctx context.Context) error {
 		clear(s.woken)
 		s.mu.Unlock()
 		for _, id := range workspaces {
-			if s.claimDrain(id) {
-				wg.Go(func() { s.drain(ctx, id) })
-			}
+			poke(id)
 		}
 		select {
 		case <-ctx.Done():
@@ -123,59 +137,34 @@ func (s *Server) Run(ctx context.Context) error {
 	}
 }
 
-// claimDrain marks the workspace's drain running and reports whether the
-// caller must start it; if one runs already, it is asked to claim again.
-func (s *Server) claimDrain(id string) bool {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if _, running := s.drains[id]; running {
-		s.drains[id] = true
-		return false
-	}
-	s.drains[id] = false
-	return true
-}
-
-// drainDone ends the workspace's drain unless it was asked to claim again.
-func (s *Server) drainDone(id string) (again bool) {
-	s.mu.Lock()
-	defer s.mu.Unlock()
-	if s.drains[id] {
-		s.drains[id] = false
-		return true
-	}
-	delete(s.drains, id)
-	return false
-}
-
-func (s *Server) dropDrain(id string) {
-	s.mu.Lock()
-	delete(s.drains, id)
-	s.mu.Unlock()
-}
-
-// drain grows the workspace's queue until a claim finds nothing to run (the
-// queue is empty, or its head waits for a retry or another lease) or ctx
-// ends, waiting between steps as step says.
-func (s *Server) drain(ctx context.Context, id string) {
-	defer func() {
-		if ctx.Err() != nil {
-			s.dropDrain(id)
-		}
-	}()
+// tend drains workspace id each time it is woken, until ctx ends.
+func (s *Server) tend(ctx context.Context, id string, wake <-chan struct{}) {
 	sp, err := s.space(id)
 	if err != nil {
 		// Only a malformed id fails, and retrying it cannot help.
 		s.log().Warn("knowledge_tree.supervise_failed", "workspace", id, "error", jsstr.Slice(err.Error(), 0, 200))
-		s.dropDrain(id)
 		return
 	}
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-wake:
+		}
+		s.drain(ctx, sp)
+	}
+}
+
+// drain grows the workspace's queue until a claim finds nothing to run (the
+// queue is empty, or its head waits for a retry or another lease) or ctx
+// ends, waiting between steps as step says. The memo is read from the store
+// before the first growth; if that fails, the next poll or wake tries again.
+func (s *Server) drain(ctx context.Context, sp *space) {
 	if !sp.memoLoaded {
 		memo, err := sp.ws.ReadMemo(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
-				s.log().Warn("knowledge_tree.memo_failed", "workspace", id, "error", jsstr.Slice(err.Error(), 0, 200))
-				s.drainDone(id) // the next poll tries again
+				sp.log.Warn("knowledge_tree.memo_failed", "error", jsstr.Slice(err.Error(), 0, 200))
 			}
 			return
 		}
@@ -183,13 +172,10 @@ func (s *Server) drain(ctx context.Context, id string) {
 	}
 	for {
 		wait, idle := s.step(ctx, sp)
-		if ctx.Err() != nil {
+		if ctx.Err() != nil || idle {
 			return
 		}
-		if idle && !s.drainDone(id) {
-			return
-		}
-		if wait == 0 || idle {
+		if wait == 0 {
 			continue
 		}
 		t := time.NewTimer(wait)

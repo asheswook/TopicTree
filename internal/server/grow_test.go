@@ -366,15 +366,13 @@ func TestRun(t *testing.T) {
 				t.Errorf("queue of %s after start = %+v, %v; want 1 done", ws, q, err)
 			}
 		}
-		// Idle drains have ended: nothing runs until a wake or the next poll.
-		srv.mu.Lock()
-		running := len(srv.drains)
-		srv.mu.Unlock()
-		if running != 0 {
-			t.Errorf("%d drains running on empty queues, want 0", running)
-		}
-
+		// Idle drains wait: a new exchange is not grown until a wake or the
+		// next poll.
 		u := put(workspace, "Which Kafka topic retention should we use?")
+		settle()
+		if q, _ := handle(t, st, workspace).QueueStatus(ctx); q.Pending != 1 {
+			t.Errorf("queue before a wake = %+v, want 1 pending", q)
+		}
 		srv.wake(workspace)
 		settle()
 		if q, _ := handle(t, st, workspace).QueueStatus(ctx); q.Done != 2 {
