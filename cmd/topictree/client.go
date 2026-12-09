@@ -10,6 +10,7 @@ import (
 	"io"
 	"net"
 	"net/http"
+	"net/url"
 	"strings"
 	"time"
 
@@ -159,4 +160,78 @@ func (c *client) call(ctx context.Context, method, path string, in, out any) err
 		return fmt.Errorf("topictree serve: %s %s: %v", method, path, err)
 	}
 	return nil
+}
+
+// The typed calls, one per route the hook and the MCP server use. Request
+// bodies are the server's request types (internal/server), field for field.
+
+// recall asks for the reference packet for query; nil when nothing matched.
+func (c *client) recall(ctx context.Context, query, conversation string, maxBytes int) (*string, error) {
+	in := struct {
+		Query          string `json:"query"`
+		ConversationID string `json:"conversation_id"`
+		MaxBytes       int    `json:"max_bytes"`
+	}{query, conversation, maxBytes}
+	var out struct {
+		Text *string `json:"text"`
+	}
+	err := c.call(ctx, "POST", "/recall", in, &out)
+	return out.Text, err
+}
+
+// turn records prompt as the pending turn key of an agent session and
+// returns its recall packet; nil when nothing matched.
+func (c *client) turn(ctx context.Context, agent, session, key, prompt string, maxBytes int) (*string, error) {
+	in := struct {
+		Agent     string `json:"agent"`
+		SessionID string `json:"session_id"`
+		TurnKey   string `json:"turn_key"`
+		Prompt    string `json:"prompt"`
+		MaxBytes  int    `json:"max_bytes"`
+	}{agent, session, key, prompt, maxBytes}
+	var out struct {
+		Text *string `json:"text"`
+	}
+	err := c.call(ctx, "POST", "/turns", in, &out)
+	return out.Text, err
+}
+
+// reply completes a recorded turn with the assistant's reply.
+func (c *client) reply(ctx context.Context, agent, session, key, text string) error {
+	path := "/turns/" + url.PathEscape(agent) + "/" + url.PathEscape(session) + "/" + url.PathEscape(key) + "/reply"
+	in := struct {
+		Text string `json:"text"`
+	}{text}
+	return c.call(ctx, "PUT", path, in, nil)
+}
+
+// forget removes exchanges and returns the server's answer as it is.
+func (c *client) forget(ctx context.Context, ids []string) (json.RawMessage, error) {
+	in := struct {
+		UserMessageIDs []string `json:"user_message_ids"`
+	}{ids}
+	var out json.RawMessage
+	err := c.call(ctx, "POST", "/forget", in, &out)
+	return out, err
+}
+
+// status returns the workspace status as the server sends it.
+func (c *client) status(ctx context.Context) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.call(ctx, "GET", "/status", nil, &out)
+	return out, err
+}
+
+// node returns one node with its sources as the server sends it.
+func (c *client) node(ctx context.Context, id string) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.call(ctx, "GET", "/nodes/"+url.PathEscape(strings.ToLower(id))+"?sources=true", nil, &out)
+	return out, err
+}
+
+// nodes returns the node list as the server sends it.
+func (c *client) nodes(ctx context.Context) (json.RawMessage, error) {
+	var out json.RawMessage
+	err := c.call(ctx, "GET", "/nodes", nil, &out)
+	return out, err
 }

@@ -1,22 +1,17 @@
 package clef
 
 import (
-	"bytes"
 	"context"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
-	"net/url"
 	"regexp"
 	"time"
 
 	"github.com/asheswook/topictree/internal/jsstr"
 	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/workersai"
 )
-
-// DefaultBaseURL is the Cloudflare API root.
-const DefaultBaseURL = "https://api.cloudflare.com/client/v4"
 
 // Client runs Clef on Workers AI over its REST API
 // (POST {BaseURL}/accounts/{Account}/ai/run/@cf/cloudflare/clef).
@@ -24,7 +19,7 @@ type Client struct {
 	// Account is the Cloudflare account id; Token is an API token allowed to
 	// run Workers AI.
 	Account, Token string
-	// BaseURL defaults to DefaultBaseURL.
+	// BaseURL defaults to workersai.DefaultBaseURL.
 	BaseURL string
 	// HTTP defaults to http.DefaultClient. Each call has its own
 	// tree.ClefTimeoutMS timeout.
@@ -48,7 +43,7 @@ func (c *Client) Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw,
 		return tree.ClefRaw{}, fmt.Errorf("clef: body: %w", err)
 	}
 	start := time.Now()
-	data, err := RunModel(ctx, c.HTTP, c.base(), c.Account, c.Token, "@cf/cloudflare/clef", body, tree.ClefTimeoutMS*time.Millisecond)
+	data, err := workersai.Run(ctx, c.HTTP, c.BaseURL, c.Account, c.Token, "@cf/cloudflare/clef", body, tree.ClefTimeoutMS*time.Millisecond)
 	if err != nil {
 		if ctx.Err() != nil {
 			return tree.ClefRaw{}, fmt.Errorf("%w: %w", ErrUnavailable, ctx.Err())
@@ -62,61 +57,6 @@ func (c *Client) Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw,
 	}
 	raw.MS = ms
 	return raw, nil
-}
-
-func (c *Client) base() string {
-	if c.BaseURL != "" {
-		return c.BaseURL
-	}
-	return DefaultBaseURL
-}
-
-// RunModel posts body to a Workers AI model and returns the "result" member
-// of the response envelope ({"result":…,"success":true}). The call is
-// bounded by timeout as well as ctx.
-func RunModel(ctx context.Context, client *http.Client, base, account, token, model string, body []byte, timeout time.Duration) ([]byte, error) {
-	if client == nil {
-		client = http.DefaultClient
-	}
-	ctx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-	endpoint := base + "/accounts/" + url.PathEscape(account) + "/ai/run/" + model
-	r, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(body))
-	if err != nil {
-		return nil, err
-	}
-	r.Header.Set("Authorization", "Bearer "+token)
-	r.Header.Set("Content-Type", "application/json")
-	resp, err := client.Do(r)
-	if err != nil {
-		return nil, err
-	}
-	defer resp.Body.Close()
-	data, err := io.ReadAll(io.LimitReader(resp.Body, 64<<20))
-	if err != nil {
-		return nil, err
-	}
-	if resp.StatusCode/100 != 2 {
-		return nil, fmt.Errorf("workers ai %s: HTTP %d: %.200s", model, resp.StatusCode, data)
-	}
-	return Result(data)
-}
-
-// Result extracts "result" from a Workers AI envelope.
-func Result(data []byte) ([]byte, error) {
-	root, err := object(data)
-	if err != nil {
-		return nil, fmt.Errorf("workers ai envelope: %w", err)
-	}
-	var ok bool
-	if err := value(root["success"], &ok); err != nil || !ok {
-		return nil, fmt.Errorf("workers ai envelope: success is not true")
-	}
-	result, present := root["result"]
-	if !present {
-		return nil, errors.New("workers ai envelope: no result")
-	}
-	return result, nil
 }
 
 var optionPattern = regexp.MustCompile(`^context_[0-9]{1,2}$`)

@@ -12,9 +12,9 @@ import (
 	"net/http"
 	"time"
 
-	"github.com/asheswook/topictree/internal/clef"
 	"github.com/asheswook/topictree/internal/jsstr"
 	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/workersai"
 )
 
 // Model is the Workers AI embedding model (upstream CONTEXT_EMBEDDING_MODEL).
@@ -37,7 +37,7 @@ type Client struct {
 	// Account is the Cloudflare account id; Token is an API token allowed to
 	// run Workers AI.
 	Account, Token string
-	// BaseURL defaults to clef.DefaultBaseURL.
+	// BaseURL defaults to workersai.DefaultBaseURL.
 	BaseURL string
 	// HTTP defaults to http.DefaultClient.
 	HTTP *http.Client
@@ -55,11 +55,7 @@ func (c *Client) Embed(ctx context.Context, texts []string) ([][]float64, error)
 	if err != nil {
 		return nil, fmt.Errorf("embed: %w", err)
 	}
-	base := c.BaseURL
-	if base == "" {
-		base = clef.DefaultBaseURL
-	}
-	data, err := clef.RunModel(ctx, c.HTTP, base, c.Account, c.Token, Model, body, Timeout)
+	data, err := workersai.Run(ctx, c.HTTP, c.BaseURL, c.Account, c.Token, Model, body, Timeout)
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, ctx.Err())

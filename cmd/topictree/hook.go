@@ -8,7 +8,6 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -163,19 +162,17 @@ func inject(ctx context.Context, c *client, agent string, in hookEvent) (string,
 	if agent == "codex" {
 		budget = codexMaxBytes
 	}
-	var res struct {
-		Text *string `json:"text"`
-	}
+	var res *string
 	var err error
 	if key := in.turnKey(agent); key != "" {
-		err = c.call(ctx, "POST", "/turns", map[string]any{"agent": agent, "session_id": in.SessionID, "turn_key": key, "prompt": in.Prompt, "max_bytes": budget}, &res)
+		res, err = c.turn(ctx, agent, in.SessionID, key, in.Prompt, budget)
 	} else {
-		err = c.call(ctx, "POST", "/recall", map[string]any{"query": in.Prompt, "conversation_id": tree.ConversationID(agent, in.SessionID), "max_bytes": budget}, &res)
+		res, err = c.recall(ctx, in.Prompt, tree.ConversationID(agent, in.SessionID), budget)
 	}
-	if err != nil || res.Text == nil {
+	if err != nil || res == nil {
 		return "", err
 	}
-	text := *res.Text
+	text := *res
 	if agent == "claude" {
 		if text, err = fitChars(text, claudeMaxChars); err != nil {
 			return "", err
@@ -221,8 +218,7 @@ func record(ctx context.Context, c *client, agent string, in hookEvent) error {
 	if in.HookEventName == "StopFailure" || in.LastAssistantMessage == nil || strings.TrimSpace(*in.LastAssistantMessage) == "" || key == "" || in.SessionID == "" {
 		return nil
 	}
-	path := "/turns/" + url.PathEscape(agent) + "/" + url.PathEscape(in.SessionID) + "/" + url.PathEscape(key) + "/reply"
-	err := c.call(ctx, "PUT", path, map[string]string{"text": *in.LastAssistantMessage}, nil)
+	err := c.reply(ctx, agent, in.SessionID, key, *in.LastAssistantMessage)
 	if se, ok := errors.AsType[*statusError](err); ok && se.Status == 404 {
 		// The prompt was never recorded (the service was down at prompt
 		// time, or the turn is older than the TTL): nothing to pair with.

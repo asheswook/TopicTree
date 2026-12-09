@@ -84,17 +84,14 @@ func newMCPServer(c *client) *mcp.Server {
 		if strings.TrimSpace(in.Query) == "" {
 			return nil, nil, errors.New("query is empty")
 		}
-		var res struct {
-			Text *string `json:"text"`
-		}
-		err := c.call(ctx, "POST", "/recall", map[string]any{"query": in.Query, "conversation_id": tree.ConversationID("mcp", c.workspace), "max_bytes": in.MaxBytes}, &res)
+		res, err := c.recall(ctx, in.Query, tree.ConversationID("mcp", c.workspace), in.MaxBytes)
 		if err != nil {
 			return nil, nil, err
 		}
-		if res.Text == nil {
+		if res == nil {
 			return text("No memory matched."), nil, nil
 		}
-		return text(*res.Text), nil, nil
+		return text(*res), nil, nil
 	})
 
 	mcp.AddTool(s, &mcp.Tool{
@@ -133,8 +130,8 @@ func newMCPServer(c *client) *mcp.Server {
 		if len(in.UserMessageIDs) == 0 {
 			return nil, nil, errors.New("user_message_ids is empty")
 		}
-		var res json.RawMessage
-		if err := c.call(ctx, "POST", "/forget", map[string]any{"user_message_ids": in.UserMessageIDs}, &res); err != nil {
+		res, err := c.forget(ctx, in.UserMessageIDs)
+		if err != nil {
 			return nil, nil, err
 		}
 		return text(string(res)), nil, nil
@@ -145,8 +142,8 @@ func newMCPServer(c *client) *mcp.Server {
 		Description: "Memory status: the growth queue (pending, claimed, done, parked exchanges), the number of nodes and links, and whether growth is on.",
 		Annotations: readOnly,
 	}, func(ctx context.Context, _ *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
-		var res json.RawMessage
-		if err := c.call(ctx, "GET", "/status", nil, &res); err != nil {
+		res, err := c.status(ctx)
+		if err != nil {
 			return nil, nil, err
 		}
 		return text(string(res)), nil, nil
@@ -194,20 +191,23 @@ func readNode(ctx context.Context, c *client, id string) (string, error) {
 	if tree.CheckIDs(id) != nil {
 		return "", fmt.Errorf("node id %q is not a UUID", id)
 	}
-	var res json.RawMessage
-	if err := c.call(ctx, "GET", "/nodes/"+strings.ToLower(id)+"?sources=true", nil, &res); err != nil {
-		return "", err
-	}
-	return string(res), nil
+	res, err := c.node(ctx, id)
+	return string(res), err
 }
 
 // listNodes returns the node list as JSON, only the roots when top is set.
 func listNodes(ctx context.Context, c *client, top bool) (string, error) {
+	raw, err := c.nodes(ctx)
+	if err != nil {
+		return "", err
+	}
+	// Decoded into maps and encoded again, so the keys come out sorted, as
+	// they always did.
 	var res struct {
 		Nodes []map[string]any `json:"nodes"`
 	}
-	if err := c.call(ctx, "GET", "/nodes", nil, &res); err != nil {
-		return "", err
+	if err := json.Unmarshal(raw, &res); err != nil {
+		return "", fmt.Errorf("topictree serve: GET /nodes: %v", err)
 	}
 	out := []map[string]any{}
 	for _, n := range res.Nodes {
