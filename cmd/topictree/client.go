@@ -13,12 +13,12 @@ import (
 	"strings"
 	"time"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
-// clientConfig is how the commands that talk to a running kt serve (hook,
+// clientConfig is how the commands that talk to a running topictree serve (hook,
 // mcp) find it. The flags follow serve's rules: command line, then
-// KT_<FLAG>, then the config file, then the default. The config file is the
+// TOPICTREE_<FLAG>, then the config file, then the default. The config file is the
 // one serve reads, so a single "addr" and "token" serve both.
 type clientConfig struct {
 	// Addr is serve's listen address (host:port; an unspecified host means
@@ -33,11 +33,11 @@ type clientConfig struct {
 // overlays the environment and config file after fs.Parse and checks the
 // result.
 func clientFlags(fs *flag.FlagSet, c *clientConfig, timeout time.Duration, getenv func(string) string) func() error {
-	configPath := fs.String("config", "", "config file (JSON object keyed by flag name; default $XDG_CONFIG_HOME/kt/config.json)")
-	fs.StringVar(&c.Addr, "addr", "127.0.0.1:7477", "kt serve address (host:port) or base URL")
-	fs.StringVar(&c.Token, "token", "", "kt serve bearer token (required)")
+	configPath := fs.String("config", "", "config file (JSON object keyed by flag name; default $XDG_CONFIG_HOME/topictree/config.json)")
+	fs.StringVar(&c.Addr, "addr", "127.0.0.1:7477", "topictree serve address (host:port) or base URL")
+	fs.StringVar(&c.Token, "token", "", "topictree serve bearer token (required)")
 	fs.StringVar(&c.Workspace, "workspace", "", "workspace UUID (default: one per user, derived from $USER)")
-	fs.DurationVar(&c.Timeout, "timeout", timeout, "bound on each call to kt serve")
+	fs.DurationVar(&c.Timeout, "timeout", timeout, "bound on each call to topictree serve")
 	return func() error {
 		if err := overlay(fs, *configPath, getenv); err != nil {
 			return err
@@ -48,7 +48,7 @@ func clientFlags(fs *flag.FlagSet, c *clientConfig, timeout time.Duration, geten
 		c.Workspace = strings.ToLower(c.Workspace)
 		switch {
 		case c.Token == "":
-			return errors.New("no bearer token: set --token, $KT_TOKEN or \"token\" in the config file")
+			return errors.New("no bearer token: set --token, $TOPICTREE_TOKEN or \"token\" in the config file")
 		case tree.CheckIDs(c.Workspace) != nil:
 			return fmt.Errorf("--workspace %q is not a UUID", c.Workspace)
 		case c.Timeout <= 0:
@@ -86,7 +86,7 @@ func (c clientConfig) baseURL() (string, error) {
 	return "http://" + net.JoinHostPort(host, port), nil
 }
 
-// client calls one workspace of a kt serve.
+// client calls one workspace of a topictree serve.
 type client struct {
 	base      string // base URL of the workspace's routes
 	token     string
@@ -114,7 +114,7 @@ type statusError struct {
 }
 
 func (e *statusError) Error() string {
-	return fmt.Sprintf("kt serve: %d %s", e.Status, e.Message)
+	return fmt.Sprintf("topictree serve: %d %s", e.Status, e.Message)
 }
 
 // call sends in (if non-nil) as JSON to path under the workspace and decodes
@@ -156,7 +156,7 @@ func (c *client) call(ctx context.Context, method, path string, in, out any) err
 		return nil
 	}
 	if err := json.Unmarshal(data, out); err != nil {
-		return fmt.Errorf("kt serve: %s %s: %v", method, path, err)
+		return fmt.Errorf("topictree serve: %s %s: %v", method, path, err)
 	}
 	return nil
 }

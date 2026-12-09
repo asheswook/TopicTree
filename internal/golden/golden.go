@@ -21,7 +21,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // Tolerance is the relative difference allowed between two numbers.

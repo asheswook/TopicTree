@@ -15,17 +15,17 @@ import (
 	"strings"
 	"time"
 
-	opencode "knowledgetree/adapters/opencode"
+	opencode "github.com/asheswook/topictree/adapters/opencode"
 )
 
-const installUsage = `usage: kt install <claude|codex|opencode> [--write] [--bin kt]
+const installUsage = `usage: topictree install <claude|codex|opencode> [--write] [--bin topictree]
 
-Prints the user-level agent configuration for kt (hooks and MCP). With
---write, writes it: existing files are merged (kt's entries are replaced,
-everything else is kept) and backed up first as <file>.kt-backup-<time>.
+Prints the user-level agent configuration for topictree (hooks and MCP). With
+--write, writes it: existing files are merged (topictree's entries are replaced,
+everything else is kept) and backed up first as <file>.topictree-backup-<time>.
 `
 
-// installFile is one file kt install writes.
+// installFile is one file topictree install writes.
 type installFile struct {
 	Path string
 	// Data is the full content. With Merge set, it is computed from the
@@ -34,18 +34,18 @@ type installFile struct {
 	Merge func(old []byte) ([]byte, error)
 }
 
-// runInstall is kt install. It never touches a file without --write.
+// runInstall is topictree install. It never touches a file without --write.
 func runInstall(args []string, stdout, stderr io.Writer, getenv func(string) string, now time.Time) error {
 	if len(args) == 0 || strings.HasPrefix(args[0], "-") {
 		fmt.Fprint(stderr, installUsage)
-		return errors.New("kt install: want claude, codex or opencode")
+		return errors.New("topictree install: want claude, codex or opencode")
 	}
 	agent := args[0]
-	fs := flag.NewFlagSet("kt install "+agent, flag.ContinueOnError)
+	fs := flag.NewFlagSet("topictree install "+agent, flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	write := fs.Bool("write", false, "write the files (default: print them)")
 	printOnly := fs.Bool("print", false, "print the files without writing (the default)")
-	bin := fs.String("bin", "kt", "kt command the agent runs (a name on PATH or an absolute path)")
+	bin := fs.String("bin", "topictree", "topictree command the agent runs (a name on PATH or an absolute path)")
 	if err := fs.Parse(args[1:]); err != nil {
 		if errors.Is(err, flag.ErrHelp) {
 			return nil
@@ -53,11 +53,11 @@ func runInstall(args []string, stdout, stderr io.Writer, getenv func(string) str
 		return err
 	}
 	if *write && *printOnly {
-		return errors.New("kt install: --print and --write contradict each other")
+		return errors.New("topictree install: --print and --write contradict each other")
 	}
 	home := getenv("HOME")
 	if home == "" {
-		return errors.New("kt install: $HOME is not set")
+		return errors.New("topictree install: $HOME is not set")
 	}
 	var files []installFile
 	var notes []string
@@ -78,7 +78,7 @@ func runInstall(args []string, stdout, stderr io.Writer, getenv func(string) str
 		}
 	default:
 		fmt.Fprint(stderr, installUsage)
-		return fmt.Errorf("kt install: unknown agent %q", agent)
+		return fmt.Errorf("topictree install: unknown agent %q", agent)
 	}
 	for _, f := range files {
 		data, err := f.content()
@@ -96,7 +96,7 @@ func runInstall(args []string, stdout, stderr io.Writer, getenv func(string) str
 		if err != nil {
 			return err
 		}
-		fmt.Fprintf(stdout, "kt: %s %s\n", status, f.Path)
+		fmt.Fprintf(stdout, "topictree: %s %s\n", status, f.Path)
 	}
 	if !*write {
 		fmt.Fprintln(stdout, "\n(not written; run again with --write)")
@@ -127,7 +127,7 @@ func (f installFile) content() ([]byte, error) {
 }
 
 // writeInstalled writes data to path unless it already holds exactly that.
-// An existing file is first copied to path.kt-backup-<time>. It returns what
+// An existing file is first copied to path.topictree-backup-<time>. It returns what
 // it did: "unchanged", "created" or "updated".
 func writeInstalled(path string, data []byte, now time.Time) (string, error) {
 	old, err := os.ReadFile(path)
@@ -135,7 +135,7 @@ func writeInstalled(path string, data []byte, now time.Time) (string, error) {
 	case err == nil && bytes.Equal(old, data):
 		return "unchanged", nil
 	case err == nil:
-		backup := path + ".kt-backup-" + now.UTC().Format("20060102T150405Z")
+		backup := path + ".topictree-backup-" + now.UTC().Format("20060102T150405Z")
 		if err := os.WriteFile(backup, old, 0o600); err != nil {
 			return "", fmt.Errorf("back up %s: %w", path, err)
 		}
@@ -147,7 +147,7 @@ func writeInstalled(path string, data []byte, now time.Time) (string, error) {
 	}
 	// Write a temporary file and rename it, so an agent never reads half a
 	// config.
-	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".kt-*")
+	tmp, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+".topictree-*")
 	if err != nil {
 		return "", err
 	}
@@ -178,17 +178,17 @@ func jsonFile(v any) []byte {
 
 // ---------- Claude Code ----------
 
-// claudeMarketplace is the name of the local marketplace kt install claude
-// writes; the plugin installs as kt@kt-local.
-const claudeMarketplace = "kt-local"
+// claudeMarketplace is the name of the local marketplace topictree install claude
+// writes; the plugin installs as topictree@topictree-local.
+const claudeMarketplace = "topictree-local"
 
-// claudeInstall is a local plugin marketplace holding the kt plugin: hooks
+// claudeInstall is a local plugin marketplace holding the topictree plugin: hooks
 // (exec form, so no shell quoting), the MCP server, and the manifest.
 func claudeInstall(dataHome, bin string) ([]installFile, []string) {
-	root := filepath.Join(dataHome, "kt", "claude-marketplace")
-	plugin := filepath.Join(root, "plugins", "kt")
+	root := filepath.Join(dataHome, "topictree", "claude-marketplace")
+	plugin := filepath.Join(root, "plugins", "topictree")
 	hooks := map[string]any{
-		"description": "kt: recall from the knowledge tree before each prompt, record each exchange after it",
+		"description": "topictree: recall from the knowledge tree before each prompt, record each exchange after it",
 		"hooks": map[string]any{
 			"UserPromptSubmit": []any{map[string]any{"hooks": []any{map[string]any{
 				"type": "command", "command": bin, "args": []string{"hook", "claude", "user-prompt-submit"}, "timeout": hookTimeout,
@@ -200,32 +200,32 @@ func claudeInstall(dataHome, bin string) ([]installFile, []string) {
 	}
 	files := []installFile{
 		{Path: filepath.Join(root, ".claude-plugin", "marketplace.json"), Data: jsonFile(map[string]any{
-			"name": claudeMarketplace, "owner": map[string]string{"name": "kt"},
-			"plugins": []any{map[string]string{"name": "kt", "source": "./plugins/kt", "description": "Knowledge tree memory for Claude Code"}},
+			"name": claudeMarketplace, "owner": map[string]string{"name": "topictree"},
+			"plugins": []any{map[string]string{"name": "topictree", "source": "./plugins/topictree", "description": "Topic-tree memory for Claude Code"}},
 		})},
 		{Path: filepath.Join(plugin, ".claude-plugin", "plugin.json"), Data: jsonFile(map[string]any{
-			"name": "kt", "version": "0.5.0", "description": "Knowledge tree memory: recall before each prompt, record each exchange, MCP tools",
+			"name": "topictree", "version": "0.5.0", "description": "Topic-tree memory: recall before each prompt, record each exchange, MCP tools",
 			"license": "MIT",
 		})},
 		{Path: filepath.Join(plugin, "hooks", "hooks.json"), Data: jsonFile(hooks)},
 		{Path: filepath.Join(plugin, ".mcp.json"), Data: jsonFile(map[string]any{
-			"mcpServers": map[string]any{"kt": map[string]any{"command": bin, "args": []string{"mcp"}}},
+			"mcpServers": map[string]any{"topictree": map[string]any{"command": bin, "args": []string{"mcp"}}},
 		})},
 	}
 	notes := []string{
 		"",
 		"Then add the marketplace and install the plugin:",
 		"  claude plugin marketplace add " + root,
-		"  claude plugin install kt@" + claudeMarketplace,
-		"Hooks run only in folders you have trusted. kt hook and kt mcp read the",
-		"token and address from $KT_TOKEN/$KT_ADDR or ~/.config/kt/config.json.",
+		"  claude plugin install topictree@" + claudeMarketplace,
+		"Hooks run only in folders you have trusted. topictree hook and topictree mcp read the",
+		"token and address from $TOPICTREE_TOKEN/$TOPICTREE_ADDR or ~/.config/topictree/config.json.",
 	}
 	return files, notes
 }
 
 // ---------- Codex ----------
 
-// codexHookMarker identifies kt's handlers in hooks.json, so a merge
+// codexHookMarker identifies topictree's handlers in hooks.json, so a merge
 // replaces them instead of adding duplicates.
 const codexHookMarker = " hook codex "
 
@@ -241,20 +241,20 @@ func codexInstall(dir, bin string) ([]installFile, []string) {
 	files := []installFile{
 		{Path: filepath.Join(dir, "hooks.json"), Merge: func(old []byte) ([]byte, error) { return mergeCodexHooks(old, ours) }},
 		{Path: filepath.Join(dir, "config.toml"), Merge: func(old []byte) ([]byte, error) {
-			return mergeTOMLTable(old, "mcp_servers.kt", fmt.Sprintf("command = %s\nargs = [\"mcp\"]\n", tomlString(bin))), nil
+			return mergeTOMLTable(old, "mcp_servers.topictree", fmt.Sprintf("command = %s\nargs = [\"mcp\"]\n", tomlString(bin))), nil
 		}},
 	}
 	notes := []string{
 		"",
 		"Codex runs a new or changed hook only after you trust it: start codex,",
-		"open /hooks and trust the two kt hooks (again after each kt install that",
-		"changes them). kt hook and kt mcp read the token and address from",
-		"$KT_TOKEN/$KT_ADDR or ~/.config/kt/config.json.",
+		"open /hooks and trust the two topictree hooks (again after each topictree install that",
+		"changes them). topictree hook and topictree mcp read the token and address from",
+		"$TOPICTREE_TOKEN/$TOPICTREE_ADDR or ~/.config/topictree/config.json.",
 	}
 	return files, notes
 }
 
-// mergeCodexHooks adds kt's handlers to a hooks.json, replacing earlier kt
+// mergeCodexHooks adds topictree's handlers to a hooks.json, replacing earlier topictree
 // handlers and keeping every other key, event and handler. Keys are written
 // in sorted order.
 func mergeCodexHooks(old []byte, ours map[string]map[string]any) ([]byte, error) {
@@ -275,7 +275,7 @@ func mergeCodexHooks(old []byte, ours map[string]map[string]any) ([]byte, error)
 		groups, _ := hooks[event].([]any) // a malformed event list is replaced
 		var kept []any
 		for _, g := range groups {
-			if !isKTGroup(g) {
+			if !isTopictreeGroup(g) {
 				kept = append(kept, g)
 			}
 		}
@@ -285,8 +285,8 @@ func mergeCodexHooks(old []byte, ours map[string]map[string]any) ([]byte, error)
 	return jsonFile(doc), nil
 }
 
-// isKTGroup reports whether a matcher group holds only kt handlers.
-func isKTGroup(g any) bool {
+// isTopictreeGroup reports whether a matcher group holds only topictree handlers.
+func isTopictreeGroup(g any) bool {
 	group, ok := g.(map[string]any)
 	if !ok {
 		return false
@@ -364,10 +364,10 @@ func mergeTOMLTable(old []byte, name, body string) []byte {
 // ---------- OpenCode ----------
 
 // opencodeInstall writes the plugin into OpenCode's global plugin directory,
-// which OpenCode discovers on its own (no opencode.json change). The kt
+// which OpenCode discovers on its own (no opencode.json change). The topictree
 // command for MCP is passed through the plugin's options file.
 func opencodeInstall(configHome, bin string) ([]installFile, []string, error) {
-	dir := filepath.Join(configHome, "opencode", "plugins", "kt")
+	dir := filepath.Join(configHome, "opencode", "plugins", "topictree")
 	var files []installFile
 	for _, name := range []string{"package.json", "src/index.ts"} {
 		data, err := opencode.Files.ReadFile(name)
@@ -379,11 +379,11 @@ func opencodeInstall(configHome, bin string) ([]installFile, []string, error) {
 	notes := []string{
 		"",
 		"OpenCode loads plugins from " + filepath.Dir(dir) + " on start.",
-		"The plugin reads the token and address from $KT_TOKEN/$KT_ADDR or",
-		"~/.config/kt/config.json, and adds the kt MCP server (" + bin + " mcp).",
+		"The plugin reads the token and address from $TOPICTREE_TOKEN/$TOPICTREE_ADDR or",
+		"~/.config/topictree/config.json, and adds the topictree MCP server (" + bin + " mcp).",
 	}
-	if bin != "kt" {
-		notes = append(notes, "Set KT_BIN="+bin+" in OpenCode's environment so the plugin starts that binary.")
+	if bin != "topictree" {
+		notes = append(notes, "Set TOPICTREE_BIN="+bin+" in OpenCode's environment so the plugin starts that binary.")
 	}
 	return files, notes, nil
 }

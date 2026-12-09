@@ -4,7 +4,7 @@ import (
 	"fmt"
 	"slices"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // ApplyContext describes the exchange a batch is applied for.

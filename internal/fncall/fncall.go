@@ -11,7 +11,7 @@ import (
 	"errors"
 	"fmt"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // Model is the language model fncall needs: given the conversation and one

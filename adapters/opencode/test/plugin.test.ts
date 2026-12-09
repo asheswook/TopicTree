@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { baseURL, nameUUID, resolveConfig, setup, MAX_BYTES, type Config, type KtContext } from "../src/index.ts"
+import { baseURL, nameUUID, resolveConfig, setup, MAX_BYTES, type Config, type PluginContext } from "../src/index.ts"
 
 type Handler = (e: any) => Promise<void> | void
 
@@ -22,7 +22,7 @@ function fakeCtx(messages: () => any[]) {
       },
     },
   }
-  return { ctx: ctx as unknown as KtContext, hooks, mcp }
+  return { ctx: ctx as unknown as PluginContext, hooks, mcp }
 }
 
 interface Call {
@@ -31,7 +31,7 @@ interface Call {
   body: any
 }
 
-/** fakeFetch answers like kt serve and records each call. */
+/** fakeFetch answers like topictree serve and records each call. */
 function fakeFetch(answer: (c: Call) => Response | Promise<Response>) {
   const calls: Call[] = []
   const fn = (async (url: string, init: RequestInit) => {
@@ -43,7 +43,7 @@ function fakeFetch(answer: (c: Call) => Response | Promise<Response>) {
   return { fn, calls }
 }
 
-const config: Config = { url: "http://127.0.0.1:7477", token: "t0k", workspace: "00000000-0000-4000-8000-000000000009", bin: "kt" }
+const config: Config = { url: "http://127.0.0.1:7477", token: "t0k", workspace: "00000000-0000-4000-8000-000000000009", bin: "topictree" }
 const base = `${config.url}/v1/workspaces/${config.workspace}`
 
 const user = (id: string, text: string) => ({ id, type: "user", text, time: { created: 1 } })
@@ -53,7 +53,7 @@ const assistant = (id: string, ...texts: string[]) => ({
   content: [...texts.map((text) => ({ type: "text", text })), { type: "reasoning", text: "hidden" }],
 })
 
-describe("opencode-kt", () => {
+describe("opencode-topictree", () => {
   test("prompt injects once per message, context re-sends the cached text, idle records once", async () => {
     let session: any[] = []
     const { ctx, hooks, mcp } = fakeCtx(() => session)
@@ -61,7 +61,7 @@ describe("opencode-kt", () => {
       c.method === "POST" ? Response.json({ text: "PACKET", user_message_id: "u" }) : Response.json({ outcome: "created" }, { status: 201 }),
     )
     await setup(ctx, { config, fetch: fn, log: () => {} })
-    expect(mcp.get("kt")).toEqual({ type: "local", command: ["kt", "mcp"] })
+    expect(mcp.get("topictree")).toEqual({ type: "local", command: ["topictree", "mcp"] })
 
     const prompt = { sessionID: "ses_1", messageID: "msg_u1", prompt: { text: "Kafka replicas?" } }
     await hooks.get("prompt")!(prompt)
@@ -90,7 +90,7 @@ describe("opencode-kt", () => {
     expect(calls[1]).toEqual({ method: "PUT", url: `${base}/turns/opencode/ses_1/msg_u1/reply`, body: { text: "Three\nbrokers." } })
   })
 
-  test("fails open: kt serve down, errors and empty prompts change nothing", async () => {
+  test("fails open: topictree serve down, errors and empty prompts change nothing", async () => {
     let session: any[] = []
     const { ctx, hooks } = fakeCtx(() => session)
     const logs: string[] = []
@@ -135,22 +135,22 @@ describe("opencode-kt", () => {
     expect(logs).toHaveLength(1)
   })
 
-  test("config: options, then environment, then the kt config file", () => {
+  test("config: options, then environment, then the topictree config file", () => {
     const file = JSON.stringify({ token: "from-file", addr: "0.0.0.0:9000" })
-    const read = (p: string) => (p === "/cfg/kt/config.json" ? file : undefined)
+    const read = (p: string) => (p === "/cfg/topictree/config.json" ? file : undefined)
     expect(resolveConfig({}, { XDG_CONFIG_HOME: "/cfg", USER: "ann" }, read)).toEqual({
       url: "http://127.0.0.1:9000",
       token: "from-file",
       workspace: nameUUID("workspace\0ann"),
-      bin: "kt",
+      bin: "topictree",
     })
-    expect(resolveConfig({ token: "opt" }, { XDG_CONFIG_HOME: "/cfg", KT_TOKEN: "env", KT_ADDR: "http://h:1/" }, read)?.token).toBe("opt")
-    expect(resolveConfig({}, { XDG_CONFIG_HOME: "/cfg", KT_TOKEN: "env", KT_ADDR: "http://h:1/" }, read)?.url).toBe("http://h:1")
+    expect(resolveConfig({ token: "opt" }, { XDG_CONFIG_HOME: "/cfg", TOPICTREE_TOKEN: "env", TOPICTREE_ADDR: "http://h:1/" }, read)?.token).toBe("opt")
+    expect(resolveConfig({}, { XDG_CONFIG_HOME: "/cfg", TOPICTREE_TOKEN: "env", TOPICTREE_ADDR: "http://h:1/" }, read)?.url).toBe("http://h:1")
     expect(resolveConfig({}, { XDG_CONFIG_HOME: "/none" }, read)).toBeUndefined()
     expect(baseURL("localhost:7477")).toBe("http://localhost:7477")
   })
 
-  test("nameUUID matches kt's tree.NameUUID", () => {
+  test("nameUUID matches topictree's tree.NameUUID", () => {
     // The same vector is checked in Go (internal/tree TestNameUUID).
     expect(nameUUID("workspace\0ann")).toBe(NAME_UUID_VECTOR)
   })

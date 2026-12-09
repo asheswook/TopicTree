@@ -8,7 +8,7 @@ import (
 	"strconv"
 	"strings"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // valueKind is the JavaScript type of a parsed JSON value.

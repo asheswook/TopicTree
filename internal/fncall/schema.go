@@ -7,7 +7,7 @@ import (
 	"slices"
 	"strings"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // Schema is the subset of a zod v4 schema that tree decisions use. It

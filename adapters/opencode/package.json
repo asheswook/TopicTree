@@ -1,7 +1,7 @@
 {
-  "name": "opencode-kt",
+  "name": "opencode-topictree",
   "version": "0.5.0",
-  "description": "OpenCode plugin for kt, the knowledge tree memory: recall before each prompt, record each exchange, kt MCP tools",
+  "description": "OpenCode plugin for topictree, a topic-tree memory for coding agents: recall before each prompt, record each exchange, topictree MCP tools",
   "license": "MIT",
   "type": "module",
   "exports": {

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "opencode-kt",
+      "name": "opencode-topictree",
       "devDependencies": {
         "@opencode/plugin": "2.4.6",
         "@types/bun": "1.4.3",

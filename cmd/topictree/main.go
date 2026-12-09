@@ -1,10 +1,11 @@
-// Command kt runs a knowledge tree for coding agents.
+// Command topictree is a topic-tree memory for coding agents (a Go port of
+// Cracker's knowledge tree).
 //
-//	kt serve [flags]              the HTTP API plus the growth workers
-//	kt hook <agent> <event>       an agent hook (Claude Code, Codex)
-//	kt mcp [flags]                the MCP server (stdio), a proxy to kt serve
-//	kt install <agent> [--write]  print or write an agent's configuration
-//	kt version                    print the build version
+//	topictree serve [flags]              the HTTP API plus the growth workers
+//	topictree hook <agent> <event>       an agent hook (Claude Code, Codex)
+//	topictree mcp [flags]                the MCP server (stdio), a proxy to topictree serve
+//	topictree install <agent> [--write]  print or write an agent's configuration
+//	topictree version                    print the build version
 //
 // See docs/SERVICE.md and docs/ADAPTERS.md.
 package main
@@ -27,21 +28,21 @@ func main() {
 	err := run(ctx, os.Args[1:], os.Stdin, os.Stdout, os.Stderr)
 	stop()
 	if err != nil {
-		fmt.Fprintln(os.Stderr, "kt:", err)
+		fmt.Fprintln(os.Stderr, "topictree:", err)
 		os.Exit(1)
 	}
 }
 
-const usage = `usage: kt <command> [flags]
+const usage = `usage: topictree <command> [flags]
 
 commands:
   serve     run the HTTP API and the growth workers
-  hook      run an agent hook: kt hook <claude|codex> <user-prompt-submit|stop>
+  hook      run an agent hook: topictree hook <claude|codex> <user-prompt-submit|stop>
   mcp       run the MCP server on stdin/stdout
   install   print (or --write) the config for claude, codex or opencode
   version   print the build version
 
-Run "kt <command> -h" for a command's flags.
+Run "topictree <command> -h" for a command's flags.
 `
 
 // run is the whole program. ctx ends on SIGINT or SIGTERM.
@@ -77,7 +78,7 @@ func runWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 	case "install":
 		return runInstall(args[1:], stdout, stderr, os.Getenv, time.Now())
 	case "version", "-version", "--version":
-		fmt.Fprintln(stdout, "kt", version())
+		fmt.Fprintln(stdout, "topictree", version())
 		return nil
 	case "help", "-h", "-help", "--help":
 		fmt.Fprint(stdout, usage)

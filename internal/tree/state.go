@@ -14,7 +14,7 @@ import (
 	"slices"
 	"strings"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // Error is an invariant violation (upstream TreeError). Code is a stable

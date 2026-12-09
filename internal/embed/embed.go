@@ -12,9 +12,9 @@ import (
 	"net/http"
 	"time"
 
-	"knowledgetree/internal/clef"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/clef"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Model is the Workers AI embedding model (upstream CONTEXT_EMBEDDING_MODEL).

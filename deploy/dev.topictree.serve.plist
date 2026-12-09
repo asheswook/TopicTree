@@ -1,26 +1,26 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Example launchd agent for kt serve (not installed). Copy to
-  ~/Library/LaunchAgents/dev.kt.serve.plist, replace USER and the paths, put
-  the token and keys in ~/.config/kt/config.json (mode 600), then:
+  Example launchd agent for topictree serve (not installed). Copy to
+  ~/Library/LaunchAgents/dev.topictree.serve.plist, replace USER and the paths, put
+  the token and keys in ~/.config/topictree/config.json (mode 600), then:
 
-    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.kt.serve.plist
-    launchctl kickstart -k gui/$(id -u)/dev.kt.serve
+    launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/dev.topictree.serve.plist
+    launchctl kickstart -k gui/$(id -u)/dev.topictree.serve
 
   launchd sends SIGTERM on stop and waits ExitTimeOut seconds before SIGKILL;
-  keep it above kt's -shutdown-timeout.
+  keep it above topictree's -shutdown-timeout.
 -->
 <plist version="1.0">
 <dict>
   <key>Label</key>
-  <string>dev.kt.serve</string>
+  <string>dev.topictree.serve</string>
   <key>ProgramArguments</key>
   <array>
-    <string>/Users/USER/go/bin/kt</string>
+    <string>/Users/USER/go/bin/topictree</string>
     <string>serve</string>
     <string>-db</string>
-    <string>sqlite:///Users/USER/.local/share/kt/kt.db</string>
+    <string>sqlite:///Users/USER/.local/share/topictree/topictree.db</string>
     <string>-shutdown-timeout</string>
     <string>10s</string>
   </array>
@@ -36,8 +36,8 @@
   <key>ExitTimeOut</key>
   <integer>20</integer>
   <key>StandardOutPath</key>
-  <string>/Users/USER/Library/Logs/kt.log</string>
+  <string>/Users/USER/Library/Logs/topictree.log</string>
   <key>StandardErrorPath</key>
-  <string>/Users/USER/Library/Logs/kt.log</string>
+  <string>/Users/USER/Library/Logs/topictree.log</string>
 </dict>
 </plist>

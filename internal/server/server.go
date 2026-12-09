@@ -1,4 +1,4 @@
-// Package server is the HTTP API of kt serve (docs/SERVICE.md): recall,
+// Package server is the HTTP API of topictree serve (docs/SERVICE.md): recall,
 // exchanges, forget, queue status and requeue, and a read-only node view, per
 // workspace under /v1, behind one bearer token. Handlers call the store and
 // the workspace workers directly.
@@ -16,11 +16,11 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"knowledgetree/internal/clef"
-	"knowledgetree/internal/embed"
-	"knowledgetree/internal/retrieval"
-	"knowledgetree/internal/tree"
-	"knowledgetree/internal/worker"
+	"github.com/asheswook/topictree/internal/clef"
+	"github.com/asheswook/topictree/internal/embed"
+	"github.com/asheswook/topictree/internal/retrieval"
+	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/worker"
 )
 
 // DefaultMaxBody is the request body limit when Server.MaxBody is 0.
@@ -114,7 +114,7 @@ func (s *Server) wrap(h handler) http.Handler {
 	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if subtle.ConstantTimeCompare([]byte(r.Header.Get("Authorization")), want) != 1 {
-			w.Header().Set("WWW-Authenticate", `Bearer realm="kt"`)
+			w.Header().Set("WWW-Authenticate", `Bearer realm="topictree"`)
 			s.write(w, http.StatusUnauthorized, errorBody{"unauthorized"})
 			return
 		}

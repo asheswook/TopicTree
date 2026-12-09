@@ -1,4 +1,4 @@
-// Package opencode holds the OpenCode plugin (opencode-kt) so that kt
+// Package opencode holds the OpenCode plugin (opencode-topictree) so that topictree
 // install opencode can write it out. The plugin itself is TypeScript; see
 // README.md.
 package opencode

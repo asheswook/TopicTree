@@ -9,7 +9,7 @@ import (
 	"github.com/google/go-cmp/cmp"
 	"github.com/google/go-cmp/cmp/cmpopts"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // unit returns a vector with x on axis 0 and y on axis 1.

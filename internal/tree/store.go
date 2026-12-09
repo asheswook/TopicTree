@@ -11,7 +11,7 @@ import (
 	"strings"
 	"time"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // This file holds the pure parts of upstream store.ts that both stores

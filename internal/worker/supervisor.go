@@ -8,7 +8,7 @@ import (
 	"sync"
 	"time"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // QueueStore is the store a Supervisor uses: a worker's store plus the

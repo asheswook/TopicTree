@@ -9,10 +9,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/growth"
-	"knowledgetree/internal/retrieval"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/retrieval"
 )
 
 type round struct {

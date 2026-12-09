@@ -7,7 +7,7 @@ import (
 	"math"
 	"slices"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // Tokens lowercases text like toLowerCase, splits it on ECMAScript whitespace

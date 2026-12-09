@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 func (f *fixture) record(t tree.AgentTurn) tree.PendingTurn {

@@ -14,10 +14,10 @@ import (
 
 	_ "modernc.org/sqlite"
 
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/sqlite"
-	"knowledgetree/internal/tree"
-	"knowledgetree/internal/worker"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/worker"
 )
 
 const (
@@ -55,7 +55,7 @@ func newFixtureJudge(t *testing.T, judge interface {
 	Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, error)
 }) *fixture {
 	t.Helper()
-	path := filepath.Join(t.TempDir(), "kt.db")
+	path := filepath.Join(t.TempDir(), "topictree.db")
 	st, err := sqlite.Open(t.Context(), path)
 	if err != nil {
 		t.Fatal(err)

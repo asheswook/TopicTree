@@ -12,11 +12,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
-	"knowledgetree/internal/scripted"
+	"github.com/asheswook/topictree/internal/scripted"
 )
 
-// mcpSession connects an SDK client to kt's MCP server over the in-memory
-// transport; the server proxies to the kt serve at url.
+// mcpSession connects an SDK client to topictree's MCP server over the in-memory
+// transport; the server proxies to the topictree serve at url.
 func mcpSession(t *testing.T, url string) *mcp.ClientSession {
 	t.Helper()
 	c, err := newClient(clientConfig{Addr: url, Token: token, Workspace: workspace, Timeout: 10 * time.Second})
@@ -117,19 +117,19 @@ func TestMCP(t *testing.T) {
 	}
 
 	// Resources.
-	res, err := cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "kt://nodes"})
+	res, err := cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "topictree://nodes"})
 	if err != nil || len(res.Contents) != 1 || !strings.Contains(res.Contents[0].Text, "Report") {
-		t.Errorf("kt://nodes = %+v, %v", res, err)
+		t.Errorf("topictree://nodes = %+v, %v", res, err)
 	}
-	res, err = cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "kt://nodes/" + kafka})
+	res, err = cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "topictree://nodes/" + kafka})
 	if err != nil || !strings.Contains(res.Contents[0].Text, "Kafka brokers") {
-		t.Errorf("kt://nodes/{id} = %+v, %v", res, err)
+		t.Errorf("topictree://nodes/{id} = %+v, %v", res, err)
 	}
-	if _, err := cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "kt://nodes/00000000-0000-4000-8000-00000000dead"}); err == nil {
-		t.Error("kt://nodes/{unknown}: no error")
+	if _, err := cs.ReadResource(t.Context(), &mcp.ReadResourceParams{URI: "topictree://nodes/00000000-0000-4000-8000-00000000dead"}); err == nil {
+		t.Error("topictree://nodes/{unknown}: no error")
 	}
 	templates, err := cs.ListResourceTemplates(t.Context(), nil)
-	if err != nil || len(templates.ResourceTemplates) != 1 || templates.ResourceTemplates[0].URITemplate != "kt://nodes/{id}" {
+	if err != nil || len(templates.ResourceTemplates) != 1 || templates.ResourceTemplates[0].URITemplate != "topictree://nodes/{id}" {
 		t.Errorf("resource templates = %+v, %v", templates, err)
 	}
 
@@ -155,10 +155,10 @@ func TestMCPServiceDown(t *testing.T) {
 	}
 }
 
-// kt mcp over stdio: initialize and list tools through runMCP's pipes, then
+// topictree mcp over stdio: initialize and list tools through runMCP's pipes, then
 // close stdin to end it.
 func TestRunMCPStdio(t *testing.T) {
-	env := map[string]string{"HOME": t.TempDir(), "KT_TOKEN": "x", "KT_WORKSPACE": workspace}
+	env := map[string]string{"HOME": t.TempDir(), "TOPICTREE_TOKEN": "x", "TOPICTREE_WORKSPACE": workspace}
 	inR, inW := io.Pipe()
 	outR, outW := io.Pipe()
 	done := make(chan error, 1)
@@ -180,7 +180,7 @@ func TestRunMCPStdio(t *testing.T) {
 		return lines.Text()
 	}
 	send(`{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"t","version":"1"}}}`)
-	if got := read(); !strings.Contains(got, `"serverInfo"`) || !strings.Contains(got, `"name":"kt"`) {
+	if got := read(); !strings.Contains(got, `"serverInfo"`) || !strings.Contains(got, `"name":"topictree"`) {
 		t.Errorf("initialize = %s", got)
 	}
 	send(`{"jsonrpc":"2.0","method":"notifications/initialized"}`)
@@ -193,11 +193,11 @@ func TestRunMCPStdio(t *testing.T) {
 	case err := <-done:
 		t.Logf("runMCP after stdin closed = %v", err)
 	case <-time.After(5 * time.Second):
-		t.Fatal("kt mcp did not return after stdin closed")
+		t.Fatal("topictree mcp did not return after stdin closed")
 	}
 	go func() { _, _ = io.Copy(io.Discard, outR) }()
 
 	if err := runMCP(t.Context(), nil, strings.NewReader(""), io.Discard, io.Discard, func(string) string { return "" }); err == nil {
-		t.Error("kt mcp without a token: no error")
+		t.Error("topictree mcp without a token: no error")
 	}
 }

@@ -14,9 +14,9 @@ import (
 	"strings"
 	"time"
 
-	"knowledgetree/internal/deliver"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/deliver"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Hook budgets and timeouts (docs/ADAPTERS.md). Each client timeout stays
@@ -45,15 +45,15 @@ const (
 )
 
 // hookUsage lists the hook events.
-const hookUsage = `usage: kt hook <agent> <event> [flags] < event.json
+const hookUsage = `usage: topictree hook <agent> <event> [flags] < event.json
 
-  kt hook claude user-prompt-submit   Claude Code UserPromptSubmit
-  kt hook claude stop                 Claude Code Stop
-  kt hook codex user-prompt-submit    Codex UserPromptSubmit
-  kt hook codex stop                  Codex Stop
+  topictree hook claude user-prompt-submit   Claude Code UserPromptSubmit
+  topictree hook claude stop                 Claude Code Stop
+  topictree hook codex user-prompt-submit    Codex UserPromptSubmit
+  topictree hook codex stop                  Codex Stop
 
 The event JSON is read from stdin. Output is what the agent expects, or
-nothing. A hook always exits 0; failures go to $XDG_STATE_HOME/kt/hook.log.
+nothing. A hook always exits 0; failures go to $XDG_STATE_HOME/topictree/hook.log.
 `
 
 // hookEvent is the union of the stdin fields the hooks read (Claude Code
@@ -78,22 +78,22 @@ type hookOutput struct {
 	} `json:"hookSpecificOutput"`
 }
 
-// runHook is kt hook. It returns an error only for usage errors (unknown
+// runHook is topictree hook. It returns an error only for usage errors (unknown
 // agent or event, bad flags) so that a misconfigured install is visible;
 // every runtime failure is logged and swallowed (fail open).
 func runHook(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, getenv func(string) string) error {
 	if len(args) < 2 {
 		fmt.Fprint(stderr, hookUsage)
-		return errors.New("kt hook: want an agent and an event")
+		return errors.New("topictree hook: want an agent and an event")
 	}
 	agent, event := args[0], args[1]
 	prompt := event == "user-prompt-submit"
 	if (agent != "claude" && agent != "codex") || (!prompt && event != "stop") {
 		fmt.Fprint(stderr, hookUsage)
-		return fmt.Errorf("kt hook: unknown hook %s %s", agent, event)
+		return fmt.Errorf("topictree hook: unknown hook %s %s", agent, event)
 	}
 	var cfg clientConfig
-	fs := flag.NewFlagSet("kt hook", flag.ContinueOnError)
+	fs := flag.NewFlagSet("topictree hook", flag.ContinueOnError)
 	fs.SetOutput(stderr)
 	timeout := stopTimeout
 	if prompt {
@@ -231,8 +231,8 @@ func record(ctx context.Context, c *client, agent string, in hookEvent) error {
 	return err
 }
 
-// hookLogger writes the hook log. Records go to $XDG_STATE_HOME/kt/hook.log
-// (default ~/.local/state/kt/hook.log), or are discarded when the file
+// hookLogger writes the hook log. Records go to $XDG_STATE_HOME/topictree/hook.log
+// (default ~/.local/state/topictree/hook.log), or are discarded when the file
 // cannot be opened: a hook has nowhere else to report.
 type hookLogger struct {
 	*slog.Logger
@@ -243,7 +243,7 @@ type hookLogger struct {
 const maxHookLog = 1 << 20
 
 func hookLog(getenv func(string) string) hookLogger {
-	dir := filepath.Join(xdg(getenv, "XDG_STATE_HOME", ".local/state"), "kt")
+	dir := filepath.Join(xdg(getenv, "XDG_STATE_HOME", ".local/state"), "topictree")
 	path := filepath.Join(dir, "hook.log")
 	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return hookLogger{Logger: slog.New(slog.DiscardHandler)}

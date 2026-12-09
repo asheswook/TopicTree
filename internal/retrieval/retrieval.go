@@ -2,7 +2,7 @@
 // question (upstream knowledge-tree-retrieval.ts retrieveTree):
 //
 //	keyword BM25 (local) ‖ dense search ‖ recent turns → RRF top 24
-//	→ Clef ‖ auxiliary model → Clef (confidence ≥ tree.ClefConfidence) / aux / RRF top 3
+//	→ judge (Clef) ‖ auxiliary model → judge (confidence ≥ the judge's gate) / aux / RRF top 3
 //	→ ordered delivery (selected node exchanges first, previous exchange, rules slot).
 package retrieval
 
@@ -16,10 +16,10 @@ import (
 	"sync"
 	"time"
 
-	"knowledgetree/internal/deliver"
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/deliver"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // SelectInstruction is the auxiliary model's instruction.
@@ -52,7 +52,7 @@ type Embedder interface {
 
 // Judge picks one candidate option ("context_N") or "uncertain" and reports
 // its confidence (upstream rawClef, no confidence gate). *clef.Client
-// satisfies it.
+// satisfies it; docs/JUDGES.md is the contract every judge meets.
 type Judge interface {
 	Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw, error)
 }
@@ -65,12 +65,17 @@ type Auxiliary struct {
 
 // Input is one retrieval.
 type Input struct {
-	Store     Store
-	Embedder  Embedder
-	Judge     Judge
-	Workspace string
-	Query     string
-	MessageID string
+	Store    Store
+	Embedder Embedder
+	Judge    Judge
+	// JudgeConfidence is the gate: the judge decides alone when its
+	// confidence is at or above it and it chose a candidate. Gates are
+	// judge-specific (docs/JUDGES.md); 0 means tree.ClefConfidence, Clef's
+	// upstream gate.
+	JudgeConfidence float64
+	Workspace       string
+	Query           string
+	MessageID       string
 	// Auxiliary is nil when no auxiliary model is available.
 	Auxiliary *Auxiliary
 	// MaxBytes is the combined reference budget; 0 means
@@ -340,8 +345,12 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 	} else {
 		auxDone <- auxResult{}
 	}
+	gate := in.JudgeConfidence
+	if gate == 0 {
+		gate = tree.ClefConfidence
+	}
 	clef := judge(ctx, in, recent, candidates, clefIDs, &timing)
-	confident := clef != nil && clef.Confidence >= tree.ClefConfidence && len(clef.IDs) > 0
+	confident := clef != nil && clef.Confidence >= gate && len(clef.IDs) > 0
 	if confident {
 		cancelAux()
 	}
@@ -353,7 +362,7 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 	if !confident && auxPick.ok {
 		aux = auxPick.ids
 	}
-	selection := tree.SelectNodes(tree.SelectionInput{RRF: top, Clef: clef, Aux: aux})
+	selection := tree.SelectNodes(tree.SelectionInput{RRF: top, Clef: clef, Aux: aux}, gate)
 	selectMS := elapsed(selectStart)
 	sourcesStart := time.Now()
 	prefetch.Wait()

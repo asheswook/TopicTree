@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"flag"
+	"fmt"
 	"io"
 	"net/http"
 	"os"
@@ -17,9 +18,9 @@ import (
 	"testing"
 	"time"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 const (
@@ -59,7 +60,7 @@ func growthModel() *scripted.Model {
 	}
 }
 
-// instance is a kt serve running in-process on a free port.
+// instance is a topictree serve running in-process on a free port.
 type instance struct {
 	url    string
 	cancel context.CancelFunc
@@ -84,16 +85,16 @@ func (s *syncBuffer) String() string {
 	return s.b.String()
 }
 
-// start runs kt serve with m and extra flags and waits until it listens.
+// start runs topictree serve with m and extra flags and waits until it listens.
 func start(t *testing.T, m models, extra ...string) *instance {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	args := append([]string{"serve", "--addr", "127.0.0.1:0", "--token", token, "--db", "sqlite://" + filepath.Join(t.TempDir(), "kt.db"), "--config", writeConfig(t, "{}")}, extra...)
+	args := append([]string{"serve", "--addr", "127.0.0.1:0", "--token", token, "--db", "sqlite://" + filepath.Join(t.TempDir(), "topictree.db"), "--config", writeConfig(t, "{}")}, extra...)
 	pr, pw := io.Pipe()
 	in := &instance{cancel: cancel, done: make(chan error, 1), stderr: &syncBuffer{}}
 	go func() {
 		err := runWith(ctx, args, strings.NewReader(""), pw, in.stderr, func(config) (models, error) { return m, nil })
-		pw.CloseWithError(errors.New("kt exited"))
+		pw.CloseWithError(errors.New("topictree exited"))
 		in.done <- err
 	}()
 	t.Cleanup(func() {
@@ -110,7 +111,7 @@ func start(t *testing.T, m models, extra ...string) *instance {
 		}
 	}
 	if in.url == "" {
-		t.Fatalf("kt serve did not start: %v\n%s", lines.Err(), in.stderr)
+		t.Fatalf("topictree serve did not start: %v\n%s", lines.Err(), in.stderr)
 	}
 	go func() { _, _ = io.Copy(io.Discard, pr) }() // keep stdout drained
 	return in
@@ -353,13 +354,13 @@ func TestServeShutdownBounded(t *testing.T) {
 	if took := time.Since(started); took > 2*time.Second {
 		t.Errorf("shutdown took %v, want about the 300ms timeout", took)
 	}
-	if !strings.Contains(in.stderr.String(), "kt.shutdown_timeout") {
+	if !strings.Contains(in.stderr.String(), "topictree.shutdown_timeout") {
 		t.Errorf("stderr has no shutdown timeout record:\n%s", in.stderr)
 	}
 }
 
 func TestParseServe(t *testing.T) {
-	env := map[string]string{"HOME": "/home/u", "KT_TOKEN": "from-env", "KT_JUDGE": "none", "CLOUDFLARE_ACCOUNT_ID": "acct"}
+	env := map[string]string{"HOME": "/home/u", "TOPICTREE_TOKEN": "from-env", "TOPICTREE_JUDGE": "none", "CLOUDFLARE_ACCOUNT_ID": "acct"}
 	getenv := func(k string) string { return env[k] }
 	cfgFile := writeConfig(t, `{"token":"from-file","addr":"127.0.0.1:9999","max-body":2048,"llm":"anthropic","llm-model":"claude-x","llm-key":"k"}`)
 
@@ -369,7 +370,7 @@ func TestParseServe(t *testing.T) {
 	}
 	// Flags win, then the environment, then the file, then defaults.
 	if c.Addr != "127.0.0.1:1" || c.Token != "from-env" || c.Judge != "none" || c.MaxBody != 2048 || c.CFAccount != "acct" ||
-		c.LLM != "anthropic" || c.ShutdownTimeout != 10*time.Second || c.DB != "sqlite:///home/u/.local/share/kt/kt.db" {
+		c.LLM != "anthropic" || c.ShutdownTimeout != 10*time.Second || c.DB != "sqlite:///home/u/.local/share/topictree/topictree.db" {
 		t.Errorf("parseServe = %+v", c)
 	}
 
@@ -385,7 +386,7 @@ func TestParseServe(t *testing.T) {
 	if _, err := parseServe([]string{"-h", "--config", "/nonexistent"}, io.Discard, getenv); !errors.Is(err, flag.ErrHelp) {
 		t.Errorf("-h = %v, want flag.ErrHelp", err)
 	}
-	delete(env, "KT_TOKEN")
+	delete(env, "TOPICTREE_TOKEN")
 	if _, err := parseServe(nil, io.Discard, getenv); err == nil || !strings.Contains(err.Error(), "token") {
 		t.Errorf("no token = %v", err)
 	}
@@ -399,7 +400,7 @@ func TestParseServe(t *testing.T) {
 
 func TestRunCommands(t *testing.T) {
 	var out bytes.Buffer
-	if err := run(t.Context(), []string{"version"}, nil, &out, io.Discard); err != nil || !strings.HasPrefix(out.String(), "kt ") {
+	if err := run(t.Context(), []string{"version"}, nil, &out, io.Discard); err != nil || !strings.HasPrefix(out.String(), "topictree ") {
 		t.Errorf("version = %q, %v", out.String(), err)
 	}
 	if err := run(t.Context(), []string{"bogus"}, nil, io.Discard, io.Discard); err == nil {
@@ -415,12 +416,53 @@ func TestRunCommands(t *testing.T) {
 
 func TestRedact(t *testing.T) {
 	for in, want := range map[string]string{
-		"postgres://u:pw@h/db": "postgres://u:***@h/db",
-		"postgres://u@h/db":    "postgres://u@h/db",
-		"sqlite:///tmp/kt.db":  "sqlite:///tmp/kt.db",
+		"postgres://u:pw@h/db":       "postgres://u:***@h/db",
+		"postgres://u@h/db":          "postgres://u@h/db",
+		"sqlite:///tmp/topictree.db": "sqlite:///tmp/topictree.db",
 	} {
 		if got := redact(in); got != want {
 			t.Errorf("redact(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+// --judge picks the judge; the gate is the judge's default unless
+// --judge-confidence overrides it.
+func TestNewJudge(t *testing.T) {
+	tests := []struct {
+		name     string
+		judge    string
+		gate     float64
+		cf       bool
+		want     string
+		wantGate float64
+	}{
+		{"clef default gate", "clef", 0, true, "*clef.Client", tree.ClefConfidence},
+		{"clef own gate", "clef", 0.6, true, "*clef.Client", 0.6},
+		{"clef without credentials", "clef", 0, false, "main.noJudge", 0},
+		{"none", "none", 0, true, "main.noJudge", 0},
+	}
+	for _, tt := range tests {
+		c := config{Judge: tt.judge, JudgeConfidence: tt.gate}
+		if tt.cf {
+			c.CFAccount, c.CFToken = "a", "t"
+		}
+		j, gate, err := newJudge(c, tt.cf)
+		if got := fmt.Sprintf("%T", j); err != nil || got != tt.want || gate != tt.wantGate {
+			t.Errorf("%s: newJudge = %s, %v, %v; want %s, %v", tt.name, got, gate, err, tt.want, tt.wantGate)
+		}
+	}
+	if _, _, err := newJudge(config{Judge: "jev"}, true); err == nil {
+		t.Error("--judge jev: no error (not implemented yet)")
+	}
+	getenv := func(string) string { return "" }
+	for _, args := range [][]string{{"--judge", "jev"}, {"--judge-confidence", "1.5"}, {"--judge-confidence", "-0.1"}} {
+		c, err := parseServe(append([]string{"--token", "x", "--config", writeConfig(t, "{}")}, args...), io.Discard, getenv)
+		if err == nil {
+			_, err = newModels(c)
+		}
+		if err == nil {
+			t.Errorf("serve %v: no error", args)
 		}
 	}
 }

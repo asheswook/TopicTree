@@ -10,7 +10,7 @@ import (
 
 	"modernc.org/sqlite"
 
-	"knowledgetree/internal/storetest"
+	"github.com/asheswook/topictree/internal/storetest"
 )
 
 // open returns a store on a fresh database file.

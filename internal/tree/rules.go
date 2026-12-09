@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"strings"
 
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree/bm25"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree/bm25"
 )
 
 // Offline defaults from core.ts (not tuned).

@@ -5,7 +5,7 @@ import (
 	"sync"
 	"time"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // SnapshotTTL is how long a cached snapshot is served without revalidation.

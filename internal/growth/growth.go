@@ -21,9 +21,9 @@ import (
 	"sync"
 	"unicode"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Store is the part of the knowledge tree store growth uses.

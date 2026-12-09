@@ -14,12 +14,12 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/growth"
-	"knowledgetree/internal/retrieval"
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/sqlite"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/retrieval"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 type scenario struct {
@@ -264,5 +264,47 @@ func TestExchangeEvidence(t *testing.T) {
 	}
 	if got := retrieval.ExchangeEvidence(ms[:2], 2400); got != "user: "+strings.Repeat("가", 800)+"\nassistant: a" {
 		t.Errorf("short reply was cut: %q", got)
+	}
+}
+
+// The confidence gate is the judge's, passed in Input: the recorded cases
+// decide differently when the gate moves across the judge's confidence.
+func TestJudgeConfidence(t *testing.T) {
+	var sc scenario
+	golden.Load(t, "retrieval.json", &sc)
+	var g growthScenario
+	golden.Load(t, filepath.Join("..", "..", "growth", "testdata", "growth.json"), &g)
+	grown := grownDB(t, g, false)
+	byName := map[string]int{}
+	for i, c := range sc.Cases {
+		byName[c.Name] = i
+	}
+	tests := []struct {
+		name string
+		gate float64
+		want string
+	}{
+		{"clef confident", 0, "clef"},                                     // 0.9 ≥ 0.35, the default gate
+		{"clef confident", 0.95, "rrf"},                                   // 0.9 below a stricter gate; no auxiliary model
+		{"clef low confidence, aux times out, rrf fallback", 0, "rrf"},    // 0.2 < 0.35
+		{"clef low confidence, aux times out, rrf fallback", 0.2, "clef"}, // a looser gate admits it
+	}
+	for _, tt := range tests {
+		c := sc.Cases[byName[tt.name]]
+		in := retrieval.Input{
+			Store: openCopy(t, grown), Embedder: scripted.Embedder{Vocab: g.Vocab}, Workspace: g.Workspace, Query: c.Query,
+			Judge: &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}, JudgeConfidence: tt.gate,
+		}
+		var r *retrieval.Result
+		var err error
+		synctest.Test(t, func(t *testing.T) {
+			r, err = retrieval.Retrieve(context.Background(), in)
+		})
+		if err != nil || r == nil {
+			t.Fatalf("%s, gate %v: Retrieve = %v, %v", tt.name, tt.gate, r, err)
+		}
+		if r.Timing.DecidedBy != tt.want {
+			t.Errorf("%s, gate %v: decided by %s, want %s", tt.name, tt.gate, r.Timing.DecidedBy, tt.want)
+		}
 	}
 }

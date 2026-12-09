@@ -4,15 +4,15 @@ This phase builds the resident process that runs a knowledge tree for coding age
 
 ## Process model
 
-- One binary, `cmd/kt`, with subcommands:
-  - `kt serve`: the HTTP API plus the growth worker(s). It runs as a system service (launchd or systemd; examples in `deploy/`) or on a homelab host.
-  - `kt version`.
-  - Phase 5 adds the agent adapters: `kt hook`, `kt mcp` and `kt install` (docs/ADAPTERS.md).
+- One binary, `cmd/topictree`, with subcommands:
+  - `topictree serve`: the HTTP API plus the growth worker(s). It runs as a system service (launchd or systemd; examples in `deploy/`) or on a homelab host.
+  - `topictree version`.
+  - Phase 5 adds the agent adapters: `topictree hook`, `topictree mcp` and `topictree install` (docs/ADAPTERS.md).
 - `main` only installs the signal context and calls `run(ctx, args, stdin, stdout, stderr) error`, which the tests call in-process.
 - Storage is chosen by flag or env:
-  - `--db sqlite:///path/kt.db` (default `sqlite://$XDG_DATA_HOME/kt/kt.db`, i.e. `~/.local/share/kt/kt.db`; the directory is created)
+  - `--db sqlite:///path/topictree.db` (default `sqlite://$XDG_DATA_HOME/topictree/topictree.db`, i.e. `~/.local/share/topictree/topictree.db`; the directory is created)
   - `--db postgres://...` (needs pgvector)
-- Configuration. Flags are parsed first (so `-h` and flag errors never depend on a config file). Every flag that was not given is then looked up as `KT_<FLAG>` in the environment (`-llm-model` → `KT_LLM_MODEL`), then in the config file, then left at its default. The config file is a JSON object keyed by flag name (`deploy/config.example.json`). It is read from `--config`, `$KT_CONFIG` or `$XDG_CONFIG_HOME/kt/config.json`. A missing default file is fine; a named one that is missing is an error.
+- Configuration. Flags are parsed first (so `-h` and flag errors never depend on a config file). Every flag that was not given is then looked up as `TOPICTREE_<FLAG>` in the environment (`-llm-model` → `TOPICTREE_LLM_MODEL`), then in the config file, then left at its default. The config file is a JSON object keyed by flag name (`deploy/config.example.json`). It is read from `--config`, `$TOPICTREE_CONFIG` or `$XDG_CONFIG_HOME/topictree/config.json`. A missing default file is fine; a named one that is missing is an error.
 
   | Flag | Default | Meaning |
   |---|---|---|
@@ -23,7 +23,8 @@ This phase builds the resident process that runs a knowledge tree for coding age
   | `-max-body` | `1048576` | request body limit (bytes) |
   | `-log-level` | `info` | slog level (logs go to stderr) |
   | `-cf-account`, `-cf-token` | `$CLOUDFLARE_ACCOUNT_ID`, `$CLOUDFLARE_API_TOKEN` | Workers AI (Clef, bge-m3) |
-  | `-judge` | `clef` | `clef` or `none` (none: aux model, then RRF top 3) |
+  | `-judge` | `clef` | `clef` or `none` (none: aux model, then RRF top 3); docs/JUDGES.md |
+  | `-judge-confidence` | the judge's (clef 0.35) | confidence at or above which the judge decides alone |
   | `-llm` | (none) | growth provider `openai` or `anthropic` |
   | `-llm-model`, `-llm-key`, `-llm-effort`, `-llm-base-url` | | growth model; the key defaults to `$OPENAI_API_KEY` / `$ANTHROPIC_API_KEY` |
   | `-aux-model` | `llm.Auxiliary(llm-model)` | recall auxiliary model of the same provider |
@@ -77,19 +78,19 @@ Recall itself never returns 503: retrieval failures that are not cancellation gi
 ## Running it
 
 ```sh
-go build -o kt ./cmd/kt
-export KT_TOKEN=$(openssl rand -hex 32)
-./kt serve --db sqlite:///tmp/kt.db
-# kt: no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off
-# kt: no growth model (--llm): recall only, exchanges are stored and queued but not grown
-# kt: serving on http://127.0.0.1:7477 (db sqlite:///tmp/kt.db)
+go build -o topictree ./cmd/topictree
+export TOPICTREE_TOKEN=$(openssl rand -hex 32)
+./topictree serve --db sqlite:///tmp/topictree.db
+# topictree: no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off
+# topictree: no growth model (--llm): recall only, exchanges are stored and queued but not grown
+# topictree: serving on http://127.0.0.1:7477 (db sqlite:///tmp/topictree.db)
 ```
 
 With models:
 
 ```sh
 CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... ANTHROPIC_API_KEY=... \
-  ./kt serve --db sqlite:///tmp/kt.db --llm anthropic --llm-model claude-sonnet-5
+  ./topictree serve --db sqlite:///tmp/topictree.db --llm anthropic --llm-model claude-sonnet-5
 ```
 
 Requests:
@@ -97,7 +98,7 @@ Requests:
 ```sh
 WS=00000000-0000-4000-8000-000000000009
 CONV=00000000-0000-4000-8000-000000000001
-H="Authorization: Bearer $KT_TOKEN"
+H="Authorization: Bearer $TOPICTREE_TOKEN"
 URL=http://127.0.0.1:7477/v1/workspaces/$WS
 
 curl -sH "$H" $URL/exchanges -d '{"conversation_id":"'$CONV'",
@@ -116,11 +117,11 @@ curl -sH "$H" $URL/forget -d '{"user_message_ids":["<user_message_id>"]}'
 curl -sH "$H" -X POST $URL/requeue
 ```
 
-Service examples (not installed): `deploy/dev.kt.serve.plist` (launchd) and `deploy/kt.service` (systemd). Each keeps its stop timeout above `-shutdown-timeout`.
+Service examples (not installed): `deploy/dev.topictree.serve.plist` (launchd) and `deploy/topictree.service` (systemd). Each keeps its stop timeout above `-shutdown-timeout`.
 
 ## Code
 
-- `cmd/kt`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
+- `cmd/topictree`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
 - `internal/server`: routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, and the recall busy counter. Handlers call the store and the workers directly; there is no service layer.
 - `internal/worker`: `Supervisor` (per-workspace drains, `Wake`, memo through the store) next to `Worker`.
 - Stores (both, same contract in `internal/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
@@ -138,4 +139,4 @@ Service examples (not installed): `deploy/dev.kt.serve.plist` (launchd) and `dep
 
 ## Out of scope for phase 4
 
-The following come later: agent hooks and plugins, MCP (both phase 5), the Jev judge, multi-user auth, a web UI, TLS (bind to localhost or put a proxy in front), and metrics.
+The following come later: agent hooks and plugins, MCP (both phase 5), the Jev judge (now an extension point, docs/JUDGES.md), multi-user auth, a web UI, TLS (bind to localhost or put a proxy in front), and metrics.

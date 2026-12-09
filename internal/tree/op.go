@@ -11,7 +11,7 @@ import (
 	"slices"
 	"strings"
 
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // ErrSchema reports input rejected by the upstream zod schemas (Op, Ops,

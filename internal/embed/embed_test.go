@@ -10,7 +10,7 @@ import (
 	"strings"
 	"testing"
 
-	"knowledgetree/internal/embed"
+	"github.com/asheswook/topictree/internal/embed"
 )
 
 func vector(x float64) []float64 {

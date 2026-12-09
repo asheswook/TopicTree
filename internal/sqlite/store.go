@@ -34,8 +34,8 @@ import (
 
 	"modernc.org/sqlite"
 
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 //go:embed schema.sql

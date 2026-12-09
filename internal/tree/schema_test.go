@@ -8,7 +8,7 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/golden"
+	"github.com/asheswook/topictree/internal/golden"
 )
 
 func TestSchemaGolden(t *testing.T) {

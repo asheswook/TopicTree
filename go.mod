@@ -1,4 +1,4 @@
-module knowledgetree
+module github.com/asheswook/topictree
 
 go 1.26.5
 

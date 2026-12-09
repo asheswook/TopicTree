@@ -1,7 +1,7 @@
 package growth
 
 import (
-	"knowledgetree/internal/fncall"
+	"github.com/asheswook/topictree/internal/fncall"
 )
 
 // LLM schemas, identical to upstream's zod schemas (knowledge-tree-growth.ts).

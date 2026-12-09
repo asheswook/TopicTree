@@ -12,13 +12,13 @@ import (
 	"sync"
 	"testing"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/growth"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/sqlite"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Scenario is the golden written by parity/growth.ts.

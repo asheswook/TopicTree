@@ -11,8 +11,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/llm"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/llm"
 )
 
 var (

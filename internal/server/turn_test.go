@@ -5,7 +5,7 @@ import (
 	"strings"
 	"testing"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // The inject and record calls: a prompt becomes a pending turn with recall,

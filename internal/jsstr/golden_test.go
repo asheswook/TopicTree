@@ -6,8 +6,8 @@ import (
 	"strconv"
 	"testing"
 
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 type stringsGolden struct {

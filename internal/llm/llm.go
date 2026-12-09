@@ -16,7 +16,7 @@ import (
 	"strings"
 	"time"
 
-	"knowledgetree/internal/fncall"
+	"github.com/asheswook/topictree/internal/fncall"
 )
 
 // Auxiliary model defaults (upstream auxiliary-model.ts).

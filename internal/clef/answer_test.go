@@ -7,8 +7,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 func TestParseAnswerGolden(t *testing.T) {

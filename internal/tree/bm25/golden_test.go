@@ -6,8 +6,8 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 type fillCase struct {

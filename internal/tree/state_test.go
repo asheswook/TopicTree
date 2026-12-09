@@ -6,7 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"knowledgetree/internal/golden"
+	"github.com/asheswook/topictree/internal/golden"
 )
 
 type stateScenario struct {

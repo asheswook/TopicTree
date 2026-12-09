@@ -16,7 +16,7 @@ import (
 	"testing"
 	"time"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Store is the method set the suite exercises.

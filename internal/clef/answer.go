@@ -6,7 +6,7 @@ import (
 	"errors"
 	"fmt"
 
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Code is the upstream DomainError code (HTTP 503) for every Clef failure.

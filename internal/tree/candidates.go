@@ -5,8 +5,8 @@ import (
 	"slices"
 	"strings"
 
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree/bm25"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree/bm25"
 )
 
 // Vec returns the vector of a node, or nil when it has none. A non-nil empty

@@ -5,8 +5,8 @@ import (
 	"fmt"
 	"testing"
 
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/jsstr"
 )
 
 // checkRulesCases runs every fixture of f[name] through run and compares the

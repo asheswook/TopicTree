@@ -15,25 +15,27 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"knowledgetree/internal/clef"
-	"knowledgetree/internal/embed"
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/llm"
-	"knowledgetree/internal/postgres"
-	"knowledgetree/internal/retrieval"
-	"knowledgetree/internal/server"
-	"knowledgetree/internal/sqlite"
-	"knowledgetree/internal/tree"
-	"knowledgetree/internal/worker"
+	"github.com/asheswook/topictree/internal/clef"
+	"github.com/asheswook/topictree/internal/embed"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/llm"
+	"github.com/asheswook/topictree/internal/postgres"
+	"github.com/asheswook/topictree/internal/retrieval"
+	"github.com/asheswook/topictree/internal/server"
+	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/worker"
 )
 
 // models are the model clients serve wires into the workers. Growth nil
 // means growth is disabled (recall only).
 type models struct {
-	Embedder  worker.Embedder
-	Judge     retrieval.Judge
-	Growth    fncall.Model
-	Auxiliary *retrieval.Auxiliary
+	Embedder worker.Embedder
+	Judge    retrieval.Judge
+	// JudgeConfidence is Judge's confidence gate.
+	JudgeConfidence float64
+	Growth          fncall.Model
+	Auxiliary       *retrieval.Auxiliary
 	// Notes are printed at startup, one line each.
 	Notes []string
 }
@@ -52,12 +54,11 @@ func newModels(c config) (models, error) {
 		m.Embedder = noEmbedder{}
 		m.Notes = append(m.Notes, "no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off")
 	}
-	switch {
-	case c.Judge == "clef" && cf:
-		m.Judge = &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeoutMS * time.Millisecond}}
-	default:
-		m.Judge = noJudge{}
+	judge, gate, err := newJudge(c, cf)
+	if err != nil {
+		return m, err
 	}
+	m.Judge, m.JudgeConfidence = judge, gate
 	if c.LLM == "" {
 		m.Notes = append(m.Notes, "no growth model (--llm): recall only, exchanges are stored and queued but not grown")
 		return m, nil
@@ -90,6 +91,31 @@ var errNoEmbedder = fmt.Errorf("%w: no Workers AI credentials", embed.ErrUnavail
 type noEmbedder struct{}
 
 func (noEmbedder) Embed(context.Context, []string) ([][]float64, error) { return nil, errNoEmbedder }
+
+// newJudge returns the recall judge named by --judge and its confidence
+// gate: --judge-confidence if set, else the judge's own default. Gates are
+// judge-specific (docs/JUDGES.md). A new judge, such as Jev, is a client
+// satisfying retrieval.Judge plus one case here.
+//
+//nolint:ireturn // picks the judge named in the configuration
+func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
+	gate := func(def float64) float64 {
+		if c.JudgeConfidence != 0 {
+			return c.JudgeConfidence
+		}
+		return def
+	}
+	switch c.Judge {
+	case "clef":
+		if !cf {
+			return noJudge{}, 0, nil // reported with the missing credentials
+		}
+		return &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeoutMS * time.Millisecond}}, gate(tree.ClefConfidence), nil
+	case "none":
+		return noJudge{}, 0, nil
+	}
+	return nil, 0, fmt.Errorf("topictree serve: --judge %q: want clef or none", c.Judge)
+}
 
 // noJudge is judge "none": recall decides by the auxiliary model, then RRF.
 type noJudge struct{}
@@ -153,7 +179,7 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 		Store: st,
 		Log:   log,
 		New: func(workspace string) *worker.Worker {
-			return &worker.Worker{Store: st, Embedder: m.Embedder, Model: m.Growth, Judge: m.Judge, Auxiliary: m.Auxiliary, Busy: srv.Busy, Log: log.With("workspace", workspace)}
+			return &worker.Worker{Store: st, Embedder: m.Embedder, Model: m.Growth, Judge: m.Judge, JudgeConfidence: m.JudgeConfidence, Auxiliary: m.Auxiliary, Busy: srv.Busy, Log: log.With("workspace", workspace)}
 		},
 	}
 	srv.Workers = workers
@@ -164,9 +190,9 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 		return err
 	}
 	for _, note := range m.Notes {
-		fmt.Fprintln(stdout, "kt:", note)
+		fmt.Fprintln(stdout, "topictree:", note)
 	}
-	fmt.Fprintf(stdout, "kt: serving on http://%s (db %s)\n", ln.Addr(), redact(cfg.DB))
+	fmt.Fprintf(stdout, "topictree: serving on http://%s (db %s)\n", ln.Addr(), redact(cfg.DB))
 
 	// Requests are not cancelled by the signal itself: Shutdown lets them
 	// finish until its deadline.
@@ -202,18 +228,18 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 		return err
 	case <-ctx.Done():
 	}
-	log.Info("kt.shutdown", "timeout", cfg.ShutdownTimeout)
+	log.Info("topictree.shutdown", "timeout", cfg.ShutdownTimeout)
 	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), cfg.ShutdownTimeout)
 	defer cancel()
 	if err := hs.Shutdown(shutdownCtx); err != nil {
-		log.Warn("kt.shutdown_timeout", "abandoned", "requests", "error", err.Error())
+		log.Warn("topictree.shutdown_timeout", "abandoned", "requests", "error", err.Error())
 		cancelRequests()
 		_ = hs.Close() // past the deadline: close what is left, nothing to report
 	}
 	select {
 	case err = <-done:
 	case <-shutdownCtx.Done():
-		log.Warn("kt.shutdown_timeout", "abandoned", "workers or requests")
+		log.Warn("topictree.shutdown_timeout", "abandoned", "workers or requests")
 		return nil
 	}
 	closed := make(chan struct{})
@@ -224,7 +250,7 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 	select {
 	case <-closed:
 	case <-shutdownCtx.Done():
-		log.Warn("kt.shutdown_timeout", "abandoned", "store close")
+		log.Warn("topictree.shutdown_timeout", "abandoned", "store close")
 	}
 	return err
 }

@@ -13,10 +13,10 @@ import (
 	"testing/synctest"
 	"time"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/sqlite"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 const (

@@ -1,0 +1,32 @@
+# Example systemd unit for topictree serve (not installed). Install the binary as
+# /usr/local/bin/topictree, then:
+#
+#   sudo cp deploy/topictree.service /etc/systemd/system/topictree.service
+#   sudo install -m 600 -o root /dev/null /etc/topictree/env   # TOPICTREE_TOKEN=..., keys
+#   sudo systemctl daemon-reload && sudo systemctl enable --now topictree
+#
+# systemd sends SIGTERM on stop and waits TimeoutStopSec before SIGKILL; keep
+# it above topictree's -shutdown-timeout.
+[Unit]
+Description=topictree, a topic-tree memory for coding agents
+After=network-online.target
+Wants=network-online.target
+# With Postgres on the same host:
+# After=postgresql.service
+
+[Service]
+Type=simple
+DynamicUser=yes
+StateDirectory=topictree
+EnvironmentFile=/etc/topictree/env
+ExecStart=/usr/local/bin/topictree serve -db sqlite:///var/lib/topictree/topictree.db -addr 127.0.0.1:7477 -shutdown-timeout 10s
+Restart=on-failure
+RestartSec=2
+TimeoutStopSec=20
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

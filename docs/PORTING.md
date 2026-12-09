@@ -49,7 +49,8 @@ Pure packages never import I/O packages. `growth`/`retrieval` declare the interf
 disappears: each `TreeClient` method maps to a store or model call.
 
 Judge: `retrieval` consumes `Judge(ctx, tree.ClefRequest) (tree.ClefRaw, error)` (raw answer: `Choice`,
-`Confidence`, `Probabilities`, `MS`; no confidence gate). `clef.Client` is one implementation, Jev another later.
+`Confidence`, `Probabilities`, `MS`; no confidence gate). `clef.Client` is one implementation, Jev another later. The
+gate is the judge's and is passed in `retrieval.Input.JudgeConfidence` (0: `tree.ClefConfidence`); docs/JUDGES.md.
 
 Upstream TreeClient → Go: `sources` → `ReadSources`; `vectors` → `ReadVectors(nil)`; `embedTexts` →
 `Embedder.Embed` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
@@ -250,7 +251,7 @@ Schema mapping (`internal/postgres/schema.sql` is migration 064 with `IF NOT EXI
 | `SET LOCAL hnsw.iterative_scan=relaxed_order; hnsw.ef_search=100` | same | exact scan in Go (`tree.CosineDistance`, clamped like pgvector) |
 
 Tests: `internal/storetest.Run(t, open)` is the contract suite; `postgres` runs it against a throwaway cluster
-(`initdb` into a temp dir, free port, one database per subtest cloned from a template) or `KT_PG_DSN`, and skips
+(`initdb` into a temp dir, free port, one database per subtest cloned from a template) or `TOPICTREE_PG_DSN`, and skips
 with a message if neither is available; `sqlite` runs it on a temp file. pgvector for Homebrew `postgresql@17`:
 the `pgvector` bottle only ships for `@18/@19`, so build v1.0.0 from source with
 `PG_CONFIG=/opt/homebrew/opt/postgresql@17/bin/pg_config make install`.

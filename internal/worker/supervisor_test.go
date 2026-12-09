@@ -8,9 +8,9 @@ import (
 	"testing/synctest"
 	"time"
 
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/sqlite"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // The supervisor drains each queued workspace once at start, again on Wake,
@@ -25,7 +25,7 @@ func TestSupervisor(t *testing.T) {
 	}
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
-		st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "kt.db"))
+		st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "topictree.db"))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -99,7 +99,7 @@ func TestSupervisor(t *testing.T) {
 func TestSupervisorCancelReleases(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ctx := context.Background()
-		st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "kt.db"))
+		st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "topictree.db"))
 		if err != nil {
 			t.Fatal(err)
 		}

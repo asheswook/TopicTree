@@ -11,9 +11,9 @@ import (
 	"sync"
 	"unicode/utf16"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Embed is fakeEmbed: 10 per occurrence of each vocabulary word in the

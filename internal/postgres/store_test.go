@@ -15,13 +15,13 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"knowledgetree/internal/storetest"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/storetest"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
-// The tests need a Postgres server with pgvector. With KT_PG_DSN set they use
+// The tests need a Postgres server with pgvector. With TOPICTREE_PG_DSN set they use
 // that server: the role needs CREATEDB, and the tests create and drop their
-// own kt_test_* databases only. Otherwise TestMain starts a throwaway cluster
+// own topictree_test_* databases only. Otherwise TestMain starts a throwaway cluster
 // with initdb in a temporary directory on a free port (binaries from PATH or
 // /opt/homebrew/bin) and removes it afterwards; without the binaries the
 // tests are skipped.
@@ -42,7 +42,7 @@ func TestMain(m *testing.M) {
 }
 
 func run(m *testing.M) (int, error) {
-	if dsn := os.Getenv("KT_PG_DSN"); dsn != "" {
+	if dsn := os.Getenv("TOPICTREE_PG_DSN"); dsn != "" {
 		adminDSN = dsn
 	} else {
 		stop, dsn, err := startCluster()
@@ -58,7 +58,7 @@ func run(m *testing.M) (int, error) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), time.Minute)
 	defer cancel()
-	template = "kt_test_template_" + strings.ReplaceAll(tree.NewUUID()[:8], "-", "")
+	template = "topictree_test_template_" + strings.ReplaceAll(tree.NewUUID()[:8], "-", "")
 	if err := admin(ctx, "CREATE DATABASE "+template); err != nil {
 		return 0, err
 	}
@@ -91,9 +91,9 @@ func startCluster() (stop func(), dsn string, err error) {
 	}
 	initdb, pgctl := bin("initdb"), bin("pg_ctl")
 	if initdb == "" || pgctl == "" {
-		return nil, "KT_PG_DSN is unset and initdb/pg_ctl were not found", nil
+		return nil, "TOPICTREE_PG_DSN is unset and initdb/pg_ctl were not found", nil
 	}
-	dir, err := os.MkdirTemp("", "ktpg")
+	dir, err := os.MkdirTemp("", "topictreepg")
 	if err != nil {
 		return nil, "", err
 	}
@@ -162,7 +162,7 @@ func open(t *testing.T) storetest.Backend {
 		t.Skip(skipWhy)
 	}
 	ctx := t.Context()
-	name := "kt_test_" + strings.ReplaceAll(tree.NewUUID(), "-", "")
+	name := "topictree_test_" + strings.ReplaceAll(tree.NewUUID(), "-", "")
 	// CREATE DATABASE ... TEMPLATE fails while another session uses the
 	// template; tests only connect to their copies, so retry briefly.
 	var err error

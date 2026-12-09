@@ -9,9 +9,9 @@ import (
 	"slices"
 	"time"
 
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
-	"knowledgetree/internal/tree/bm25"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/tree/bm25"
 )
 
 // TreeCombinedMaxBytes is the default combined byte limit of a packet.

@@ -7,8 +7,8 @@ import (
 	"slices"
 	"strconv"
 
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Wire constants from core.ts. Uncertain is the criterion text of the

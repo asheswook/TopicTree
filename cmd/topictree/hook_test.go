@@ -17,10 +17,10 @@ import (
 
 	"github.com/google/go-cmp/cmp"
 
-	"knowledgetree/internal/deliver"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/scripted"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/deliver"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Sample stdin payloads with the fields of docs/ADAPTERS.md, as the agents
@@ -79,26 +79,26 @@ func hookEnv(t *testing.T, addr string) map[string]string {
 	t.Helper()
 	dir := t.TempDir()
 	return map[string]string{"HOME": dir, "XDG_STATE_HOME": filepath.Join(dir, "state"), "XDG_CONFIG_HOME": filepath.Join(dir, "config"),
-		"KT_ADDR": addr, "KT_TOKEN": "tok", "KT_WORKSPACE": workspace, "USER": "ann"}
+		"TOPICTREE_ADDR": addr, "TOPICTREE_TOKEN": "tok", "TOPICTREE_WORKSPACE": workspace, "USER": "ann"}
 }
 
-// runHookWith runs kt hook with the given stdin and environment and returns
+// runHookWith runs topictree hook with the given stdin and environment and returns
 // its stdout.
 func runHookWith(t *testing.T, env map[string]string, stdin string, args ...string) string {
 	t.Helper()
 	var out, errOut bytes.Buffer
 	if err := runHook(t.Context(), args, strings.NewReader(stdin), &out, &errOut, func(k string) string { return env[k] }); err != nil {
-		t.Fatalf("kt hook %v = %v (stderr %q)", args, err, errOut.String())
+		t.Fatalf("topictree hook %v = %v (stderr %q)", args, err, errOut.String())
 	}
 	if errOut.Len() > 0 {
-		t.Errorf("kt hook %v wrote to stderr: %q", args, errOut.String())
+		t.Errorf("topictree hook %v wrote to stderr: %q", args, errOut.String())
 	}
 	return out.String()
 }
 
 func hookLogText(t *testing.T, env map[string]string) string {
 	t.Helper()
-	b, err := os.ReadFile(filepath.Join(env["XDG_STATE_HOME"], "kt", "hook.log"))
+	b, err := os.ReadFile(filepath.Join(env["XDG_STATE_HOME"], "topictree", "hook.log"))
 	if err != nil && !os.IsNotExist(err) {
 		t.Fatal(err)
 	}
@@ -212,11 +212,11 @@ func TestHookFailOpen(t *testing.T) {
 		args []string
 	}{
 		{"down", down.URL, nil, nil},
-		{"slow", slow.URL, map[string]string{"KT_TIMEOUT": "200ms"}, nil},
+		{"slow", slow.URL, map[string]string{"TOPICTREE_TIMEOUT": "200ms"}, nil},
 		{"500", failing.URL, nil, nil},
 		{"bad json", garbage.URL, nil, []string{"user-prompt-submit"}},
-		{"no token", failing.URL, map[string]string{"KT_TOKEN": ""}, nil},
-		{"bad workspace", failing.URL, map[string]string{"KT_WORKSPACE": "nope"}, nil},
+		{"no token", failing.URL, map[string]string{"TOPICTREE_TOKEN": ""}, nil},
+		{"bad workspace", failing.URL, map[string]string{"TOPICTREE_WORKSPACE": "nope"}, nil},
 		{"bad stdin", failing.URL, map[string]string{"stdin": "not json"}, nil},
 	} {
 		for _, hook := range [][2]string{{"claude", "user-prompt-submit"}, {"claude", "stop"}, {"codex", "user-prompt-submit"}, {"codex", "stop"}} {
@@ -262,7 +262,7 @@ func TestHookFailOpen(t *testing.T) {
 	// Usage errors are reported: the install is wrong.
 	for _, args := range [][]string{{"claude"}, {"gemini", "stop"}, {"claude", "stop-failure"}} {
 		if err := runHook(t.Context(), args, strings.NewReader("{}"), io.Discard, io.Discard, func(string) string { return "" }); err == nil {
-			t.Errorf("kt hook %v: no error", args)
+			t.Errorf("topictree hook %v: no error", args)
 		}
 	}
 }
@@ -306,18 +306,18 @@ func TestFitChars(t *testing.T) {
 	}
 }
 
-// End to end through run(): kt serve in-process, the Claude hooks against
+// End to end through run(): topictree serve in-process, the Claude hooks against
 // it, growth by the scripted model, and the next prompt's injection has the
 // exchange, within Claude's budget. Stop fires twice (a continuation), and a
 // StopFailure-like event with no prompt id is ignored.
 func TestHookEndToEnd(t *testing.T) {
 	in := start(t, models{Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judgeFunc(downJudge), Growth: growthModel()})
 	env := hookEnv(t, in.url)
-	env["KT_TOKEN"] = token
+	env["TOPICTREE_TOKEN"] = token
 	for k, v := range env {
 		t.Setenv(k, v) // run reads the real environment
 	}
-	t.Setenv("KT_CONFIG", "")
+	t.Setenv("TOPICTREE_CONFIG", "")
 	hook := func(stdin string, args ...string) string {
 		t.Helper()
 		var out bytes.Buffer
@@ -384,16 +384,16 @@ func TestHookEndToEnd(t *testing.T) {
 }
 
 // The hooks read serve's config file: addr and token come from it, the
-// serve-only keys are ignored, and flags and KT_ variables win over it.
+// serve-only keys are ignored, and flags and TOPICTREE_ variables win over it.
 func TestHookSharedConfig(t *testing.T) {
 	fake := &fakeService{}
 	srv := httptest.NewServer(fake)
 	defer srv.Close()
 	env := hookEnv(t, "")
-	delete(env, "KT_ADDR")
-	delete(env, "KT_TOKEN")
-	delete(env, "KT_WORKSPACE")
-	cfg := filepath.Join(env["XDG_CONFIG_HOME"], "kt", "config.json")
+	delete(env, "TOPICTREE_ADDR")
+	delete(env, "TOPICTREE_TOKEN")
+	delete(env, "TOPICTREE_WORKSPACE")
+	cfg := filepath.Join(env["XDG_CONFIG_HOME"], "topictree", "config.json")
 	if err := os.MkdirAll(filepath.Dir(cfg), 0o700); err != nil {
 		t.Fatal(err)
 	}
@@ -406,7 +406,7 @@ func TestHookSharedConfig(t *testing.T) {
 	if len(reqs) != 1 || reqs[0].Auth != "Bearer from-file" || !strings.HasPrefix(reqs[0].Path, "/v1/workspaces/"+defaultWorkspace(func(k string) string { return env[k] })+"/") {
 		t.Fatalf("requests = %+v", reqs)
 	}
-	env["KT_TOKEN"] = "from-env"
+	env["TOPICTREE_TOKEN"] = "from-env"
 	runHookWith(t, env, claudePrompt, "claude", "user-prompt-submit", "--workspace", workspace)
 	if r := fake.got()[1]; r.Auth != "Bearer from-env" || !strings.Contains(r.Path, workspace) {
 		t.Errorf("request = %+v", r)

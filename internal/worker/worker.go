@@ -16,11 +16,11 @@ import (
 	"sync"
 	"time"
 
-	"knowledgetree/internal/fncall"
-	"knowledgetree/internal/growth"
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/retrieval"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/retrieval"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // Upstream polling intervals.
@@ -58,9 +58,11 @@ type Worker struct {
 	Workspace string
 	// Model makes growth decisions.
 	Model fncall.Model
-	// Judge and Auxiliary serve Reference; Auxiliary may be nil.
-	Judge     retrieval.Judge
-	Auxiliary *retrieval.Auxiliary
+	// Judge, JudgeConfidence (its gate; 0 means Clef's upstream gate) and
+	// Auxiliary serve Reference; Auxiliary may be nil.
+	Judge           retrieval.Judge
+	JudgeConfidence float64
+	Auxiliary       *retrieval.Auxiliary
 	// Busy, if set, reports that a conversation is being answered; growth
 	// then waits so question-time retrieval never queues behind tree writes.
 	Busy func() bool
@@ -243,7 +245,7 @@ func (w *Worker) grow(ctx context.Context, item tree.QueueItem) (growth.Result, 
 // an error only when ctx ended.
 func (w *Worker) Reference(ctx context.Context, query, messageID string, maxBytes int) (*retrieval.Result, error) {
 	r, err := retrieval.Retrieve(ctx, retrieval.Input{
-		Store: w.Store, Embedder: w.Embedder, Judge: w.Judge, Workspace: w.Workspace,
+		Store: w.Store, Embedder: w.Embedder, Judge: w.Judge, JudgeConfidence: w.JudgeConfidence, Workspace: w.Workspace,
 		Query: query, MessageID: messageID, Auxiliary: w.Auxiliary, MaxBytes: maxBytes,
 		Snapshot: w.cache().Get,
 	})

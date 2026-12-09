@@ -3,8 +3,8 @@ package clef
 import (
 	"testing"
 
-	"knowledgetree/internal/golden"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/golden"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 func TestBodyGolden(t *testing.T) {

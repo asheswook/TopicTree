@@ -11,8 +11,8 @@ import (
 	"regexp"
 	"time"
 
-	"knowledgetree/internal/jsstr"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 // DefaultBaseURL is the Cloudflare API root.

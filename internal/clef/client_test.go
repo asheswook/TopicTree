@@ -10,8 +10,8 @@ import (
 	"testing/synctest"
 	"time"
 
-	"knowledgetree/internal/clef"
-	"knowledgetree/internal/tree"
+	"github.com/asheswook/topictree/internal/clef"
+	"github.com/asheswook/topictree/internal/tree"
 )
 
 var request = tree.ClefRequest{
