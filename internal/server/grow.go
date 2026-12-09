@@ -230,7 +230,7 @@ func (s *Server) run(ctx context.Context, sp *space, item store.QueueItem) time.
 	result, err := s.grow(ctx, sp, item)
 	if err == nil {
 		sp.cache.invalidate()
-		err = sp.ws.Finish(ctx, item.UserMessageID, item.ClaimID)
+		err = sp.ws.Finish(ctx, item)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -244,7 +244,7 @@ func (s *Server) run(ctx context.Context, sp *space, item store.QueueItem) time.
 		sp.log.Warn("knowledge_tree.grow_failed", "reason", reason)
 		// upstream: .catch(() => undefined); a claim that is no longer held
 		// will be reclaimed when its lease ends.
-		_, _ = sp.ws.Fail(ctx, item.UserMessageID, item.ClaimID, reason)
+		_, _ = sp.ws.Fail(ctx, item, reason)
 		return failurePause
 	}
 	sp.log.Info("knowledge_tree.grown", "duration_ms", time.Since(started).Milliseconds(),
@@ -259,7 +259,7 @@ func release(ctx context.Context, ws store.Workspace, item store.QueueItem) {
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
 	// Best effort: a claim that cannot be released expires with its lease.
-	_ = ws.Release(ctx, item.UserMessageID, item.ClaimID)
+	_ = ws.Release(ctx, item)
 }
 
 // grow grows one exchange, re-reading the tree and retrying once when another
@@ -289,21 +289,21 @@ func (s *Server) grow(ctx context.Context, sp *space, item store.QueueItem) (gro
 	}
 }
 
-// reference returns question-time evidence from the workspace's tree, or nil
-// when there is none (empty tree, no candidate, or a store failure, which is
-// logged). It returns an error only when ctx ended.
-func (s *Server) reference(ctx context.Context, sp *space, q retrieval.Query) (*retrieval.Result, error) {
+// reference returns question-time evidence from the workspace's tree; ok is
+// false when there is none (empty tree, no candidate, or a store failure,
+// which is logged). It returns an error only when ctx ended.
+func (s *Server) reference(ctx context.Context, sp *space, q retrieval.Query) (r retrieval.Result, ok bool, err error) {
 	rv := s.Retriever
 	if rv == nil {
 		rv = &retrieval.Retriever{}
 	}
-	r, err := rv.Retrieve(ctx, sp.ws, sp.cache.get, q)
+	r, ok, err = rv.Retrieve(ctx, sp.ws, sp.cache.get, q)
 	if err != nil {
 		if ctx.Err() != nil {
-			return nil, err
+			return retrieval.Result{}, false, err
 		}
 		sp.log.Warn("knowledge_tree.reference_failed", "error", jsstr.Slice(err.Error(), 0, 200))
-		return nil, nil
+		return retrieval.Result{}, false, nil
 	}
-	return r, nil
+	return r, ok, nil
 }

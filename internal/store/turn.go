@@ -13,6 +13,13 @@ var ErrUnknownTurn = errors.New("unknown_turn")
 // finds nothing (ErrUnknownTurn), and stores drop older turns.
 const TurnTTL = 24 * time.Hour
 
+// TurnKey identifies an agent turn within a workspace: the agent, its
+// session id and its per-turn key (Claude Code's prompt_id, Codex's
+// turn_id). tree.CheckTurnKey says which values are valid.
+type TurnKey struct {
+	Agent, Session, Key string
+}
+
 // PendingTurn is what a store reports for a recorded turn.
 type PendingTurn struct {
 	ConversationID     string

@@ -20,7 +20,7 @@ func (f *fixture) record(t tree.AgentTurn) store.PendingTurn {
 
 func (f *fixture) complete(t tree.AgentTurn, reply string) store.CompletedTurn {
 	f.t.Helper()
-	got, err := f.s.CompleteTurn(f.ctx(), t.Agent, t.SessionID, t.Key, reply)
+	got, err := f.s.CompleteTurn(f.ctx(), store.TurnKey{Agent: t.Agent, Session: t.SessionID, Key: t.Key}, reply)
 	if err != nil {
 		f.t.Fatalf("CompleteTurn(%s, %q): %v", t.Key, reply, err)
 	}
@@ -97,7 +97,7 @@ func testTurns(t *testing.T, b Backend) {
 	f.seq[pending.AssistantMessageID], f.text[pending.AssistantMessageID] = done.Exchange.Sequence+1, "세 대, min.insync.replicas=2"
 	node := tree.NewUUID()
 	f.apply(pending.UserMessageID, []tree.Op{createNode(node, "Kafka", nil), attach(node, pending.UserMessageID)}, nil)
-	if _, err := f.s.Fail(f.ctx(), item.UserMessageID, item.ClaimID, "boom"); err != nil {
+	if _, err := f.s.Fail(f.ctx(), item, "boom"); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.complete(turn, "later still"); got.Outcome != store.ReplyIgnored {
@@ -108,7 +108,7 @@ func testTurns(t *testing.T, b Backend) {
 	}
 
 	// Unknown turns, bad fields.
-	if _, err := f.s.CompleteTurn(f.ctx(), "claude", "session-1", "never", "x"); !errors.Is(err, store.ErrUnknownTurn) {
+	if _, err := f.s.CompleteTurn(f.ctx(), store.TurnKey{Agent: "claude", Session: "session-1", Key: "never"}, "x"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn(unknown) error = %v, want ErrUnknownTurn", err)
 	}
 	for _, c := range []struct {
@@ -124,11 +124,11 @@ func testTurns(t *testing.T, b Backend) {
 			t.Errorf("RecordTurn(%s) error = %v, want ErrSchema", c.name, err)
 		}
 	}
-	if _, err := f.s.CompleteTurn(f.ctx(), "codex", "session-1", "prompt-1", " "); !errors.Is(err, tree.ErrSchema) {
+	if _, err := f.s.CompleteTurn(f.ctx(), store.TurnKey{Agent: "codex", Session: "session-1", Key: "prompt-1"}, " "); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("CompleteTurn(empty reply) error = %v, want ErrSchema", err)
 	}
 	// An unknown workspace has no turns.
-	if _, err := newFixture(t, b).s.CompleteTurn(f.ctx(), "claude", "session-1", "prompt-1", "x"); !errors.Is(err, store.ErrUnknownTurn) {
+	if _, err := newFixture(t, b).s.CompleteTurn(f.ctx(), store.TurnKey{Agent: "claude", Session: "session-1", Key: "prompt-1"}, "x"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn(other workspace) error = %v, want ErrUnknownTurn", err)
 	}
 }
@@ -140,7 +140,7 @@ func testTurnTTL(t *testing.T, b Backend) {
 	turn := tree.AgentTurn{Agent: "codex", SessionID: "s", Key: "turn-1", Prompt: "old question"}
 	first := f.record(turn)
 	f.rewind(store.TurnTTL + time.Minute)
-	if _, err := f.s.CompleteTurn(f.ctx(), turn.Agent, turn.SessionID, turn.Key, "late"); !errors.Is(err, store.ErrUnknownTurn) {
+	if _, err := f.s.CompleteTurn(f.ctx(), store.TurnKey{Agent: turn.Agent, Session: turn.SessionID, Key: turn.Key}, "late"); !errors.Is(err, store.ErrUnknownTurn) {
 		t.Errorf("CompleteTurn after the TTL error = %v, want ErrUnknownTurn", err)
 	}
 	again := f.record(turn)

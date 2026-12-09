@@ -270,7 +270,7 @@ func TestRequeue(t *testing.T) {
 		if err != nil || !ok {
 			t.Fatalf("ClaimNext = %v, %v", ok, err)
 		}
-		if _, err := f.store.Fail(ctx, item.UserMessageID, item.ClaimID, "x"); err != nil {
+		if _, err := f.store.Fail(ctx, item, "x"); err != nil {
 			t.Fatal(err)
 		}
 		f.makeDue(t)

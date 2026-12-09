@@ -248,14 +248,14 @@ func (s *Server) recallFor(ctx context.Context, sp *space, query, messageID stri
 	}
 	s.recalls.Add(1)
 	defer s.recalls.Add(-1)
-	res, err := s.reference(ctx, sp, retrieval.Query{Text: query, MessageID: messageID, MaxBytes: maxBytes})
+	res, ok, err := s.reference(ctx, sp, retrieval.Query{Text: query, MessageID: messageID, MaxBytes: maxBytes})
 	if err != nil {
 		return recallResponse{}, err
 	}
 	if err := ctx.Err(); err != nil {
 		return recallResponse{}, err
 	}
-	if res == nil {
+	if !ok {
 		return recallResponse{}, nil
 	}
 	return recallResponse{Text: &res.Text, Timing: &res.Timing}, nil
@@ -376,7 +376,7 @@ func (s *Server) reply(w http.ResponseWriter, r *http.Request, sp *space) error 
 	if err := decode(r, &req); err != nil {
 		return err
 	}
-	done, err := sp.ws.CompleteTurn(r.Context(), r.PathValue("agent"), r.PathValue("session"), r.PathValue("turn"), req.Text)
+	done, err := sp.ws.CompleteTurn(r.Context(), store.TurnKey{Agent: r.PathValue("agent"), Session: r.PathValue("session"), Key: r.PathValue("turn")}, req.Text)
 	if err != nil {
 		return err
 	}

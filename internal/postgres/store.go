@@ -306,7 +306,8 @@ func ttl() string { return fmt.Sprintf("%d microseconds", store.TurnTTL.Microsec
 // (store.ReplyUpdated); otherwise nothing changes (store.ReplyIgnored). A turn
 // that was never recorded or is older than store.TurnTTL fails with
 // store.ErrUnknownTurn, bad fields or an empty reply with tree.ErrSchema.
-func (w *Workspace) CompleteTurn(ctx context.Context, agent, session, key, reply string) (store.CompletedTurn, error) {
+func (w *Workspace) CompleteTurn(ctx context.Context, k store.TurnKey, reply string) (store.CompletedTurn, error) {
+	agent, session, key := k.Agent, k.Session, k.Key
 	if err := tree.CheckReply(agent, session, key, reply); err != nil {
 		return store.CompletedTurn{}, err
 	}
@@ -1029,9 +1030,11 @@ func (w *Workspace) ClaimNext(ctx context.Context) (item store.QueueItem, ok boo
 	return item, ok, nil
 }
 
-// Finish marks a claimed item done. It fails with store.ErrStaleClaim unless
+// Finish marks the claimed item done (by its user message and claim id).
+// It fails with store.ErrStaleClaim unless
 // the claim is still held.
-func (w *Workspace) Finish(ctx context.Context, userMessage, claim string) error {
+func (w *Workspace) Finish(ctx context.Context, item store.QueueItem) error {
+	userMessage, claim := item.UserMessageID, item.ClaimID
 	if err := tree.CheckIDs(userMessage, claim); err != nil {
 		return err
 	}
@@ -1055,7 +1058,8 @@ func (w *Workspace) Finish(ctx context.Context, userMessage, claim string) error
 // and is retried, or, once tree.QueueMaxAttempts attempts were made, is parked
 // and the workspace's queue moves on. The error text is cut to 2000 UTF-16
 // units. It fails with store.ErrStaleClaim unless the claim is still held.
-func (w *Workspace) Fail(ctx context.Context, userMessage, claim, message string) (store.FailResult, error) {
+func (w *Workspace) Fail(ctx context.Context, item store.QueueItem, message string) (store.FailResult, error) {
+	userMessage, claim := item.UserMessageID, item.ClaimID
 	if err := tree.CheckIDs(userMessage, claim); err != nil {
 		return store.FailResult{}, err
 	}
@@ -1098,7 +1102,8 @@ func failState(attempts int) (string, int) {
 
 // Release gives a claim back without counting the attempt; the item waits 60
 // seconds. It fails with store.ErrStaleClaim unless the claim is still held.
-func (w *Workspace) Release(ctx context.Context, userMessage, claim string) error {
+func (w *Workspace) Release(ctx context.Context, item store.QueueItem) error {
+	userMessage, claim := item.UserMessageID, item.ClaimID
 	if err := tree.CheckIDs(userMessage, claim); err != nil {
 		return err
 	}

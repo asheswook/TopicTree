@@ -107,13 +107,13 @@ func testQueueOrder(t *testing.T, b Backend) {
 	f.noClaim("u1 is leased")
 	f.status(store.QueueStatus{Pending: 2, Claimed: 1})
 
-	if err := f.s.Finish(f.ctx(), u1, tree.NewUUID()); !errors.Is(err, store.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u1, ClaimID: tree.NewUUID()}); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish(wrong claim) error = %v, want ErrStaleClaim", err)
 	}
-	if err := f.s.Finish(f.ctx(), u1, item.ClaimID); err != nil {
+	if err := f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u1, ClaimID: item.ClaimID}); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
-	if err := f.s.Finish(f.ctx(), u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u1, ClaimID: item.ClaimID}); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish twice error = %v, want ErrStaleClaim", err)
 	}
 	if got, err := f.s.Enqueue(f.ctx(), u1); err != nil || got != (store.EnqueueResult{State: store.QueueDone}) {
@@ -128,9 +128,9 @@ func testQueueOrder(t *testing.T, b Backend) {
 		t.Errorf("re-claim = %+v, want attempt 2 with a new claim id", again)
 	}
 	for _, fn := range []func() error{
-		func() error { return f.s.Finish(f.ctx(), u2, item.ClaimID) },
-		func() error { return f.s.Release(f.ctx(), u2, item.ClaimID) },
-		func() error { _, err := f.s.Fail(f.ctx(), u2, item.ClaimID, "x"); return err },
+		func() error { return f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}) },
+		func() error { return f.s.Release(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}) },
+		func() error { _, err := f.s.Fail(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}, "x"); return err },
 	} {
 		if err := fn(); !errors.Is(err, store.ErrStaleClaim) {
 			t.Errorf("old claim error = %v, want ErrStaleClaim", err)
@@ -138,14 +138,14 @@ func testQueueOrder(t *testing.T, b Backend) {
 	}
 
 	// Release gives the claim back without counting it; the item waits 60s.
-	if err := f.s.Release(f.ctx(), u2, again.ClaimID); err != nil {
+	if err := f.s.Release(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: again.ClaimID}); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
 	f.noClaim("released item waits 60 seconds")
 	f.rewind(61 * time.Second)
 	if item := f.mustClaim(u2); item.Attempts != 2 {
 		t.Errorf("claim after release = %+v, want attempts 2 (the released claim is not counted)", item)
-	} else if err := f.s.Finish(f.ctx(), u2, item.ClaimID); err != nil {
+	} else if err := f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
 	f.mustClaim(u3)
@@ -166,7 +166,7 @@ func testQueueRetry(t *testing.T, b Backend) {
 			t.Fatalf("attempt %d: claim = %+v", attempt, item)
 		}
 		before := time.Now()
-		res, err := f.s.Fail(f.ctx(), u1, item.ClaimID, long)
+		res, err := f.s.Fail(f.ctx(), store.QueueItem{UserMessageID: u1, ClaimID: item.ClaimID}, long)
 		if err != nil {
 			t.Fatalf("Fail: %v", err)
 		}
@@ -191,7 +191,7 @@ func testQueueRetry(t *testing.T, b Backend) {
 	f.status(store.QueueStatus{Pending: 1, Parked: 1})
 	// Parked items are skipped: the queue moves on.
 	item := f.mustClaim(u2)
-	if err := f.s.Finish(f.ctx(), u2, item.ClaimID); err != nil {
+	if err := f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
 	f.noClaim("only a parked item left")

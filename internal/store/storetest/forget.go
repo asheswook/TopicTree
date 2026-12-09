@@ -73,7 +73,7 @@ func testForget(t *testing.T, b Backend) {
 
 	// Queue rows of every forgotten user message are done, claimed or not.
 	f.status(store.QueueStatus{Pending: 1, Done: 3})
-	if err := f.s.Finish(f.ctx(), u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u1, ClaimID: item.ClaimID}); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish(forgotten claim) error = %v, want ErrStaleClaim", err)
 	}
 	f.mustClaim(u2)

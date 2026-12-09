@@ -224,24 +224,25 @@ func TestScenario(t *testing.T) {
 				model = &scripted.Model{Script: c.Script, Rewrite: pickReport}
 				rv.Aux, rv.AuxTimeout = model, 5*time.Second
 			}
-			var r *retrieval.Result
+			var r retrieval.Result
+			var ok bool
 			var err error
 			// Timeouts run on synctest's fake clock; the store is a local
 			// SQLite file, which synctest supports.
 			synctest.Test(t, func(t *testing.T) {
-				r, err = rv.Retrieve(context.Background(), store, nil, q)
+				r, ok, err = rv.Retrieve(context.Background(), store, nil, q)
 			})
 			if err != nil {
 				t.Fatalf("Retrieve: %v", err)
 			}
 			if c.Result == nil {
-				if r != nil {
-					t.Fatalf("Retrieve = %+v, want nil", r)
+				if ok {
+					t.Fatalf("Retrieve = %+v, want nothing", r)
 				}
 				return
 			}
-			if r == nil {
-				t.Fatal("Retrieve = nil, want a packet")
+			if !ok {
+				t.Fatal("Retrieve found nothing, want a packet")
 			}
 			if r.Text != c.Result.Text {
 				t.Errorf("packet mismatch:\n%s", golden.Diff([]byte(r.Text), []byte(c.Result.Text)))
@@ -330,13 +331,14 @@ func TestJudgeConfidence(t *testing.T) {
 		c := sc.Cases[byName[tt.name]]
 		rv := &retrieval.Retriever{Embed: scripted.Embedder{Vocab: g.Vocab}.Embed, Judge: &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}, Gate: tt.gate}
 		ws := openCopy(t, grown, g.Workspace)
-		var r *retrieval.Result
+		var r retrieval.Result
+		var ok bool
 		var err error
 		synctest.Test(t, func(t *testing.T) {
-			r, err = rv.Retrieve(context.Background(), ws, nil, retrieval.Query{Text: c.Query})
+			r, ok, err = rv.Retrieve(context.Background(), ws, nil, retrieval.Query{Text: c.Query})
 		})
-		if err != nil || r == nil {
-			t.Fatalf("%s, gate %v: Retrieve = %v, %v", tt.name, tt.gate, r, err)
+		if err != nil || !ok {
+			t.Fatalf("%s, gate %v: Retrieve = %v, %v, %v", tt.name, tt.gate, r, ok, err)
 		}
 		if r.Timing.DecidedBy != tt.want {
 			t.Errorf("%s, gate %v: decided by %s, want %s", tt.name, tt.gate, r.Timing.DecidedBy, tt.want)

@@ -34,13 +34,14 @@ func TestRetrieveWithoutEmbed(t *testing.T) {
 		}
 		rv := &retrieval.Retriever{Judge: &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}}
 		ws := openCopy(t, grown, g.Workspace)
-		var r *retrieval.Result
+		var r retrieval.Result
+		var ok bool
 		var err error
 		synctest.Test(t, func(t *testing.T) {
-			r, err = rv.Retrieve(context.Background(), ws, nil, retrieval.Query{Text: c.Query, MessageID: "00000000-0000-4000-8000-000000007777", MaxBytes: c.MaxBytes})
+			r, ok, err = rv.Retrieve(context.Background(), ws, nil, retrieval.Query{Text: c.Query, MessageID: "00000000-0000-4000-8000-000000007777", MaxBytes: c.MaxBytes})
 		})
-		if err != nil || r == nil {
-			t.Fatalf("%s: Retrieve = %v, %v", c.Name, r, err)
+		if err != nil || !ok {
+			t.Fatalf("%s: Retrieve = %v, %v, %v", c.Name, r, ok, err)
 		}
 		got := fmt.Sprintf("%s %d %d %d %x", r.Timing.DecidedBy, r.Timing.Candidates, r.Timing.Delivered, r.Timing.Bytes, sha256.Sum256([]byte(r.Text)))
 		if got != want[c.Name] {
@@ -56,9 +57,9 @@ func TestRetrieveNothingConfigured(t *testing.T) {
 	golden.Load(t, filepath.Join("..", "..", "growth", "testdata", "growth.json"), &g)
 	ws := openCopy(t, grownDB(t, g, false), g.Workspace)
 	var rv retrieval.Retriever
-	r, err := rv.Retrieve(t.Context(), ws, nil, retrieval.Query{Text: "Kafka 파티션", MessageID: "00000000-0000-4000-8000-000000007777"})
-	if err != nil || r == nil {
-		t.Fatalf("Retrieve = %v, %v", r, err)
+	r, ok, err := rv.Retrieve(t.Context(), ws, nil, retrieval.Query{Text: "Kafka 파티션", MessageID: "00000000-0000-4000-8000-000000007777"})
+	if err != nil || !ok {
+		t.Fatalf("Retrieve = %v, %v, %v", r, ok, err)
 	}
 	if r.Timing.DecidedBy != "rrf" || r.Timing.ClefError == nil || *r.Timing.ClefError != "judge: none" || r.Timing.AuxMS != nil || r.Timing.ClefMS != nil {
 		t.Errorf("timing = %+v, want rrf with clef_error \"judge: none\" and no aux", r.Timing)

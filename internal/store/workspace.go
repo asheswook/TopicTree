@@ -31,15 +31,15 @@ type Workspace interface {
 
 	// Agent turns.
 	RecordTurn(ctx context.Context, t tree.AgentTurn) (PendingTurn, error)
-	CompleteTurn(ctx context.Context, agent, session, key, reply string) (CompletedTurn, error)
+	CompleteTurn(ctx context.Context, k TurnKey, reply string) (CompletedTurn, error)
 
 	// The growth queue.
 	Enqueue(ctx context.Context, userMessage string) (EnqueueResult, error)
 	EnqueueBackfill(ctx context.Context) (int, error)
 	ClaimNext(ctx context.Context) (QueueItem, bool, error)
-	Finish(ctx context.Context, userMessage, claim string) error
-	Fail(ctx context.Context, userMessage, claim, message string) (FailResult, error)
-	Release(ctx context.Context, userMessage, claim string) error
+	Finish(ctx context.Context, item QueueItem) error
+	Fail(ctx context.Context, item QueueItem, message string) (FailResult, error)
+	Release(ctx context.Context, item QueueItem) error
 	RequeueParked(ctx context.Context) (int, error)
 	QueueStatus(ctx context.Context) (QueueStatus, error)
 

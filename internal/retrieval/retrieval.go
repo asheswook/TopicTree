@@ -254,27 +254,26 @@ func (d *docs) fetch(ctx context.Context, ws store.Workspace, ids []string) erro
 	return errors.Join(errs...)
 }
 
-// Retrieve returns the evidence packet of ws's tree for q, or nil when the
-// tree cannot serve this turn (empty tree or no candidate). snapshot, if not
+// Retrieve returns the evidence packet of ws's tree for q; ok is false when
+// the tree cannot serve this turn (empty tree or no candidate). snapshot, if not
 // nil, supplies the tree (for example from a cache); otherwise
 // ws.ReadSnapshot is used. Judge and auxiliary model failures fall through to
 // the RRF choice; store failures other than dense search and recent turns are
 // returned.
-func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot func(context.Context) (tree.Snapshot, error), q Query) (*Result, error) {
+func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot func(context.Context) (tree.Snapshot, error), q Query) (res Result, ok bool, err error) {
 	started := time.Now()
 	var s tree.Snapshot
-	var err error
 	if snapshot != nil {
 		s, err = snapshot(ctx)
 	} else {
 		s, err = ws.ReadSnapshot(ctx)
 	}
 	if err != nil {
-		return nil, err
+		return Result{}, false, err
 	}
 	snapshotMS := elapsed(started)
 	if len(tree.Live(s)) == 0 {
-		return nil, nil
+		return Result{}, false, nil
 	}
 	searchStart := time.Now()
 	keyword := tree.KeywordRank(s, q.Text)
@@ -293,12 +292,12 @@ func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot f
 	})
 	wg.Wait()
 	if err := ctx.Err(); err != nil {
-		return nil, fmt.Errorf("retrieval: %w", err)
+		return Result{}, false, fmt.Errorf("retrieval: %w", err)
 	}
 	searchMS := elapsed(searchStart)
 	top := tree.RRFCandidates(s, keyword, dense).Top
 	if len(top) == 0 {
-		return nil, nil
+		return Result{}, false, nil
 	}
 	// Source texts of every node the selection can return are fetched while
 	// the judge and the auxiliary model decide.
@@ -372,7 +371,7 @@ func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot f
 	sourcesStart := time.Now()
 	prefetch.Wait()
 	if err := d.fetch(ctx, ws, memberIDsOf(selection.IDs)); err != nil {
-		return nil, err
+		return Result{}, false, err
 	}
 	sourcesMS := elapsed(sourcesStart)
 	budget := deliver.TreeCombinedMaxBytes
@@ -382,13 +381,13 @@ func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot f
 	budget = min(budget, TreeEvidenceMaxBytes)
 	packet, err := deliver.TreeDeliveryPacket(s, selection.IDs, q.Text, d.text, deliver.DeliveryOptions{MessageID: q.MessageID, Selection: selection.Source, CombinedMaxBytes: &budget})
 	if err != nil {
-		return nil, err
+		return Result{}, false, err
 	}
 	text := deliver.RenderTreePacket(packet)
 	timing.DurationMS, timing.DecidedBy = ms(elapsed(started)), selection.Source
 	timing.SnapshotMS, timing.SearchMS, timing.SelectMS, timing.SourcesMS = ms(snapshotMS), ms(searchMS), ms(selectMS), ms(sourcesMS)
 	timing.Candidates, timing.Delivered, timing.Bytes = len(top), len(packet.Items), deliver.UTF8Bytes(text)
-	return &Result{Text: text, Timing: timing}, nil
+	return Result{Text: text, Timing: timing}, true, nil
 }
 
 // search is the dense search route: embed the query (cut to 12000 UTF-16

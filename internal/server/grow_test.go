@@ -131,9 +131,9 @@ func TestStepGrowsAndFinishes(t *testing.T) {
 	if len(snap.Nodes) != 1 || snap.Nodes[0].Title != "Kafka 클러스터" || len(snap.Processed) != 2 || len(snap.Noise) != 1 {
 		t.Errorf("tree = %+v", snap)
 	}
-	r, err := srv.reference(ctx, sp, retrieval.Query{Text: "Kafka 설정", MessageID: id(7777)})
-	if err != nil || r == nil {
-		t.Fatalf("reference = %v, %v", r, err)
+	r, ok, err := srv.reference(ctx, sp, retrieval.Query{Text: "Kafka 설정", MessageID: id(7777)})
+	if err != nil || !ok {
+		t.Fatalf("reference = %v, %v, %v", r, ok, err)
 	}
 	if r.Timing.DecidedBy != "rrf" || !strings.Contains(r.Text, "Kafka 클러스터") {
 		t.Errorf("reference = %+v", r)
