@@ -54,13 +54,13 @@ func (c *snapshotCache) get(ctx context.Context) (tree.Snapshot, error) {
 	c.mu.Lock()
 	if v := c.value; v != nil && time.Since(v.at) < snapshotTTL {
 		c.mu.Unlock()
-		return tree.Clone(v.snapshot), nil
+		return v.snapshot.Clone(), nil
 	}
 	if f := c.inflight; f != nil {
 		c.mu.Unlock()
 		select {
 		case <-f.done:
-			return tree.Clone(f.snapshot), f.err
+			return f.snapshot.Clone(), f.err
 		case <-ctx.Done():
 			return tree.Snapshot{}, ctx.Err()
 		}
@@ -75,7 +75,7 @@ func (c *snapshotCache) get(ctx context.Context) (tree.Snapshot, error) {
 	c.inflight = nil
 	c.mu.Unlock()
 	close(f.done)
-	return tree.Clone(f.snapshot), f.err
+	return f.snapshot.Clone(), f.err
 }
 
 func (c *snapshotCache) revalidate(ctx context.Context, prior *cached) (tree.Snapshot, error) {

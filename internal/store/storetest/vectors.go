@@ -37,7 +37,7 @@ func (f *fixture) embed(items ...store.NodeVector) store.EmbedResult {
 
 func (f *fixture) item(id string, v []float64) store.NodeVector {
 	f.t.Helper()
-	n := tree.ByID(f.snapshot(), id)
+	n := f.snapshot().Node(id)
 	if n == nil {
 		f.t.Fatalf("node %s not found", id)
 	}
@@ -67,7 +67,7 @@ func testEmbeddings(t *testing.T, b Backend) {
 	if v := f.version(); v != version {
 		t.Errorf("TreeVersion moved %q -> %q on SetEmbeddings, want unchanged", version, v)
 	}
-	if n := tree.ByID(f.snapshot(), A); n == nil || n.EmbeddedSHA256 == nil || *n.EmbeddedSHA256 != itemA.SHA256 {
+	if n := f.snapshot().Node(A); n == nil || n.EmbeddedSHA256 == nil || *n.EmbeddedSHA256 != itemA.SHA256 {
 		t.Errorf("node A = %+v, want embedded_sha256 %s", n, itemA.SHA256)
 	}
 

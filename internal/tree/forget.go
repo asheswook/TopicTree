@@ -14,7 +14,7 @@ type Forgotten struct {
 // tombstones whose chain ends at it. Touched lists surviving nodes whose
 // content changed or that lost a child; Removed lists the deleted node ids.
 func ForgetExchanges(state Snapshot, ids []string) (Forgotten, error) {
-	s, gone := Clone(state), map[string]bool{}
+	s, gone := state.Clone(), map[string]bool{}
 	for _, id := range ids {
 		gone[id] = true
 	}
@@ -65,7 +65,7 @@ func ForgetExchanges(state Snapshot, ids []string) (Forgotten, error) {
 		changed = false
 		// upstream: iterates a list of live nodes taken before the pass, while
 		// the child check sees removals made earlier in the same pass.
-		for _, n := range Live(s) {
+		for _, n := range s.Live() {
 			if len(n.Owners) > 0 || len(n.Mentions) > 0 || len(n.Summary) > 0 || hasChildren(s, n.ID) {
 				continue
 			}
@@ -73,7 +73,7 @@ func ForgetExchanges(state Snapshot, ids []string) (Forgotten, error) {
 			removeNodes(&s, dead)
 			removed = append(append(removed, order[1:]...), n.ID)
 			delete(touched, n.ID)
-			if nonempty(n.ParentID) && ByID(s, *n.ParentID) != nil {
+			if nonempty(n.ParentID) && s.Node(*n.ParentID) != nil {
 				touch(*n.ParentID)
 			}
 			changed = true
@@ -87,7 +87,7 @@ func ForgetExchanges(state Snapshot, ids []string) (Forgotten, error) {
 	}
 	return Forgotten{
 		State:   s,
-		Touched: filter(Unique(touchOrder), func(id string) bool { return touched[id] && ByID(s, id) != nil }),
+		Touched: filter(Unique(touchOrder), func(id string) bool { return touched[id] && s.Node(id) != nil }),
 		Removed: removed,
 	}, nil
 }

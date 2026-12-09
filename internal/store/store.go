@@ -204,7 +204,7 @@ func BatchExchangeIDs(req tree.ApplyRequest) []string {
 // current with the expected revision.
 func CheckExpected(current tree.Snapshot, expected map[string]int) error {
 	for id, revision := range expected {
-		if n := tree.ByID(current, id); n == nil || n.Revision != revision {
+		if n := current.Node(id); n == nil || n.Revision != revision {
 			return fmt.Errorf("%w: node %s changed since it was read", ErrStaleRevision, id)
 		}
 	}

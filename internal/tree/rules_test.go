@@ -165,7 +165,7 @@ func TestRulesGolden(t *testing.T) {
 		ID    string
 		Chars *int
 	}) any {
-		return rulesJSONString(ClefCandidateText(state, *ByID(state, c.ID), rulesOptional(c.Chars)...))
+		return rulesJSONString(ClefCandidateText(state, *state.Node(c.ID), rulesOptional(c.Chars)...))
 	})
 	checkRulesCases(t, f, "clefCandidates", func(c struct {
 		IDs   []string
@@ -203,7 +203,7 @@ func TestRulesGolden(t *testing.T) {
 		golden.Check(t, "Descend with exact ties", Descend(c.State, []float64{1, 0}, func(string) []float64 { return []float64{2, 0} }, DescentOptions{Top: new(20), Theta0: new(0.0)}), c.Want)
 		golden.Check(t, "SweepPairs with exact ties", SweepPairs(c.State, func(string) []float64 { return []float64{1, 0} }, 0), c.Sweep)
 	})
-	checkRulesCases(t, f, "overlap", func(c struct{ A, B string }) any { return TitleOverlap(*ByID(state, c.A), *ByID(state, c.B)) })
+	checkRulesCases(t, f, "overlap", func(c struct{ A, B string }) any { return TitleOverlap(*state.Node(c.A), *state.Node(c.B)) })
 	checkRulesCases(t, f, "mergeCandidates", func(c struct {
 		ID     string
 		Strict *float64

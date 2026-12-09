@@ -120,7 +120,7 @@ func testConcurrentApply(t *testing.T, b Backend) {
 		}
 	}
 	s := f.snapshot()
-	node := tree.ByID(s, A)
+	node := s.Node(A)
 	if node == nil || len(node.Owners) != n+1 || len(node.Summary) != n || node.Revision != 1+2*n {
 		t.Fatalf("shared node = %+v, want %d owners, %d facts and revision %d", node, n+1, n, 2*n+1)
 	}

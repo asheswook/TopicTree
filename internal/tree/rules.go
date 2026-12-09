@@ -144,7 +144,7 @@ func RRF(lists [][]string) []string {
 // KeywordRank scores every candidate node's NodeText with BM25 and returns the
 // first limit (default SearchLimit; negative counts from the end) in score order.
 func KeywordRank(s Snapshot, text string, limit ...int) []SearchHit {
-	nodes := CandidateNodes(s)
+	nodes := s.CandidateNodes()
 	docs := make([]bm25.Doc, 0, len(nodes))
 	for _, n := range nodes {
 		docs = append(docs, bm25.Doc{ID: n.ID, Text: NodeText(n)})
@@ -159,7 +159,7 @@ func KeywordRank(s Snapshot, text string, limit ...int) []SearchHit {
 
 func candidateIDSet(s Snapshot) map[string]bool {
 	ids := make(map[string]bool)
-	for _, n := range CandidateNodes(s) {
+	for _, n := range s.CandidateNodes() {
 		ids[n.ID] = true
 	}
 	return ids
@@ -171,7 +171,7 @@ func StructureIDs(s Snapshot) []string {
 	if len(s.Processed) == 0 || s.Processed[len(s.Processed)-1] == "" {
 		return out
 	}
-	owner := OwnerNodeOf(s, s.Processed[len(s.Processed)-1])
+	owner := s.OwnerNode(s.Processed[len(s.Processed)-1])
 	if owner == nil {
 		return out
 	}
@@ -179,7 +179,7 @@ func StructureIDs(s Snapshot) []string {
 	if owner.ParentID != nil && *owner.ParentID != "" {
 		ids = append(ids, *owner.ParentID)
 	}
-	for _, n := range Children(s, owner.ID) {
+	for _, n := range s.Children(owner.ID) {
 		ids = append(ids, n.ID)
 	}
 	for _, l := range s.Links {
@@ -241,7 +241,7 @@ func ClefCandidateText(s Snapshot, n Node, chars ...int) string {
 		parts = append(parts, "("+strings.Join(sliceEnd(n.Aliases, 4), ", ")+")")
 	}
 	if n.ParentID != nil && *n.ParentID != "" {
-		if parent := ByID(s, *n.ParentID); parent != nil && parent.Title != "" {
+		if parent := s.Node(*n.ParentID); parent != nil && parent.Title != "" {
 			parts = append(parts, "⊂ "+parent.Title)
 		}
 	}
@@ -258,7 +258,7 @@ func ClefCandidateText(s Snapshot, n Node, chars ...int) string {
 func ClefCandidates(s Snapshot, ids []string, chars ...int) []ClefCandidate {
 	out := make([]ClefCandidate, 0, len(ids))
 	for i, id := range ids {
-		if n := ByID(s, id); n != nil {
+		if n := s.Node(id); n != nil {
 			out = append(out, ClefCandidate{Option: ClefOption(i), Text: ClefCandidateText(s, *n, chars...)})
 		}
 	}

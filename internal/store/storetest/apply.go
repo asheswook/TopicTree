@@ -121,7 +121,7 @@ func testApplySuccess(t *testing.T, b Backend) {
 	if diff := cmp.Diff([]string{u1, u2, u3}, s.Processed); diff != "" {
 		t.Errorf("Processed mismatch (-want +got):\n%s", diff)
 	}
-	if n := tree.ByID(s, A); n == nil || !cmp.Equal(n.Mentions, []string{u3}) || !cmp.Equal(n.Owners, []string{u1, u2}) {
+	if n := s.Node(A); n == nil || !cmp.Equal(n.Mentions, []string{u3}) || !cmp.Equal(n.Owners, []string{u1, u2}) {
 		t.Errorf("node A = %+v, want owners [u1 u2] and mention u3", n)
 	}
 }
@@ -245,7 +245,7 @@ func testMergeLinks(t *testing.T, b Backend) {
 	if len(s.Links) != 3 {
 		t.Errorf("links = %+v, want B->C branch, C->B part_of and one B-D reference", s.Links)
 	}
-	if n := tree.ByID(s, E); n == nil || n.ParentID == nil || *n.ParentID != B {
+	if n := s.Node(E); n == nil || n.ParentID == nil || *n.ParentID != B {
 		t.Errorf("child E = %+v, want parent B", n)
 	}
 }
@@ -262,13 +262,13 @@ func testDescendantDepth(t *testing.T, b Backend) {
 	f.apply(u3, []tree.Op{createNode(X, "X", nil), setParent(A, &X)}, nil)
 	s := f.snapshot()
 	for id, depth := range map[string]int{X: 0, A: 1, B: 2, C: 3} {
-		n := tree.ByID(s, id)
+		n := s.Node(id)
 		if n == nil || n.Depth != depth {
 			t.Errorf("node %s = %+v, want depth %d", id, n, depth)
 			continue
 		}
 		// B and C were not changed by an op: only their depth moved.
-		if old := tree.ByID(before, id); old != nil && id != A && n.Revision != old.Revision {
+		if old := before.Node(id); old != nil && id != A && n.Revision != old.Revision {
 			t.Errorf("node %s revision %d -> %d, want unchanged", id, old.Revision, n.Revision)
 		}
 	}

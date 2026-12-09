@@ -115,7 +115,7 @@ type run struct {
 // ctx ends, the error satisfies errors.Is(err, ctx.Err()). Steps committed
 // before an error stay committed.
 func (g *Grower) Grow(ctx context.Context, ws store.Workspace, snapshot tree.Snapshot, memo map[string]int, user string, seq int) (Result, error) {
-	s := tree.Clone(snapshot)
+	s := snapshot.Clone()
 	c := &run{
 		g: g, ws: ws, s: &s, user: user, seq: seq, index: len(s.Processed),
 		texts: map[string]sourceText{}, ex: map[string]tree.ExchangeSource{}, vec: map[string][]float64{}, exVec: map[string][]float64{},
@@ -140,7 +140,7 @@ func (c *run) result(node string, created, noise bool) Result {
 }
 
 func (c *run) ownerOf(id string) string {
-	if n := tree.OwnerNodeOf(*c.s, id); n != nil {
+	if n := c.s.OwnerNode(id); n != nil {
 		return n.ID
 	}
 	return ""
@@ -169,14 +169,14 @@ func (c *run) grow(ctx context.Context) (Result, error) {
 		return Result{}, err
 	}
 	for _, v := range stored {
-		if n := tree.ByID(*s, v.ID); n != nil && n.EmbeddedSHA256 != nil && *n.EmbeddedSHA256 == v.SHA256 {
+		if n := s.Node(v.ID); n != nil && n.EmbeddedSHA256 != nil && *n.EmbeddedSHA256 == v.SHA256 {
 			c.vec[v.ID] = v.Vector
 		}
 	}
 	if tree.IsNoise(userText) {
 		var prevNode *tree.Node
 		if len(s.Processed) > 0 {
-			prevNode = tree.OwnerNodeOf(*s, s.Processed[len(s.Processed)-1])
+			prevNode = s.OwnerNode(s.Processed[len(s.Processed)-1])
 		}
 		var ops []tree.Op
 		var expect []string
@@ -374,7 +374,7 @@ func (c *run) exchangeVecs(ctx context.Context, ids []string) ([][]float64, erro
 // (text changed) and stores them.
 func (c *run) refreshVecs(ctx context.Context) error {
 	var stale []tree.EmbedItem
-	for _, n := range tree.Live(*c.s) {
+	for _, n := range c.s.Live() {
 		text := tree.EmbedText(n)
 		sha := tree.SHA256Hex(text)
 		if _, ok := c.vec[n.ID]; n.EmbeddedSHA256 == nil || *n.EmbeddedSHA256 != sha || !ok {
@@ -402,7 +402,7 @@ func (c *run) refreshVecs(ctx context.Context) error {
 		// is not stored is embedded again by the next refresh.
 		_, _ = c.ws.SetEmbeddings(ctx, items)
 		for _, b := range batch {
-			if n := tree.ByID(*c.s, b.NodeID); n != nil {
+			if n := c.s.Node(b.NodeID); n != nil {
 				n.EmbeddedSHA256 = new(b.SHA256)
 			}
 		}
@@ -415,13 +415,13 @@ func (c *run) refreshVecs(ctx context.Context) error {
 func (c *run) render(n tree.Node, detail bool) jsstr.Object {
 	var parent any
 	if n.ParentID != nil && *n.ParentID != "" {
-		if p := tree.ByID(*c.s, *n.ParentID); p != nil {
+		if p := c.s.Node(*n.ParentID); p != nil {
 			parent = jsstr.Object{{Key: "id", Value: p.ID}, {Key: "title", Value: p.Title}}
 		}
 	}
 	o := jsstr.Object{
 		{Key: "id", Value: n.ID}, {Key: "kind", Value: n.Kind}, {Key: "title", Value: n.Title}, {Key: "aliases", Value: n.Aliases},
-		{Key: "depth", Value: n.Depth}, {Key: "parent", Value: parent}, {Key: "owner_count", Value: len(tree.Members(*c.s, n))},
+		{Key: "depth", Value: n.Depth}, {Key: "parent", Value: parent}, {Key: "owner_count", Value: len(c.s.Members(n))},
 		{Key: "entities", Value: orEmpty(tail(n.Entities, 8))},
 	}
 	if detail {
@@ -586,7 +586,7 @@ func (c *run) commit(ctx context.Context, name string, ops []tree.Op, expectIDs 
 	}
 	expected := map[string]int{}
 	for _, id := range tree.Unique(expectIDs) {
-		if n := tree.ByID(*c.s, id); n != nil {
+		if n := c.s.Node(id); n != nil {
 			expected[id] = n.Revision
 		}
 	}
@@ -675,7 +675,7 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 	}
 	if qv := qvs[0]; qv != nil {
 		top := 4
-		candidates := tree.CandidateNodes(*s)
+		candidates := s.CandidateNodes()
 		var picked []tree.DescentScore
 		for _, d := range tree.Descend(*s, qv, c.vecOf, tree.DescentOptions{Top: &top}) {
 			if slices.ContainsFunc(candidates, func(n tree.Node) bool { return n.ID == d.ID }) {
@@ -698,7 +698,7 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 	}
 	var prevNode *tree.Node
 	if len(s.Processed) > 0 {
-		prevNode = tree.OwnerNodeOf(*s, s.Processed[len(s.Processed)-1])
+		prevNode = s.OwnerNode(s.Processed[len(s.Processed)-1])
 	}
 	if prevNode != nil && prevNode.Status != tree.NodeMerged {
 		set(prevNode.ID, "previous")
@@ -710,13 +710,13 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 	var withAncestors []string
 	for _, id := range candidateIDs {
 		withAncestors = append(withAncestors, id)
-		for _, a := range tree.Ancestors(*s, id) {
+		for _, a := range s.Ancestors(id) {
 			withAncestors = append(withAncestors, a.ID)
 		}
 	}
 	parentOK := []string{}
 	for _, id := range tree.Unique(withAncestors) {
-		if n := tree.ByID(*s, id); n == nil || n.Kind != tree.NodeRule {
+		if n := s.Node(id); n == nil || n.Kind != tree.NodeRule {
 			parentOK = append(parentOK, id)
 		}
 	}
@@ -734,7 +734,7 @@ func (c *run) insert(ctx context.Context) (inserted, error) {
 	}
 	views := make([]jsstr.Object, len(cands))
 	for i, x := range cands {
-		v := c.render(*tree.ByID(*s, x.id), true)
+		v := c.render(*s.Node(x.id), true)
 		v.Set("found_by", x.foundBy)
 		views[i] = v
 	}
@@ -868,8 +868,8 @@ type ancestorData struct {
 
 func (c *run) summaries(ctx context.Context, target string) error {
 	s := c.s
-	n := *tree.ByID(*s, target)
-	anc := head(tree.Ancestors(*s, target), tree.MaxAncestors)
+	n := *s.Node(target)
+	anc := head(s.Ancestors(target), tree.MaxAncestors)
 	ex := []exchangeMessage{}
 	for _, m := range c.ex[c.user].Messages {
 		ex = append(ex, exchangeMessage{m.MessageID, jsstr.Slice(m.Text, 0, 3000)})
@@ -910,7 +910,7 @@ func (c *run) summaries(ctx context.Context, target string) error {
 		})
 	}}
 	for _, a := range anc {
-		kids := tree.Children(*s, a.ID)
+		kids := s.Children(a.ID)
 		lists := [][]pair{pairsOf(a.Summary)}
 		views := make([]childView, len(kids))
 		for i, k := range kids {
@@ -932,7 +932,7 @@ func (c *run) summaries(ctx context.Context, target string) error {
 	c.inherit(n.Summary)
 	for _, a := range anc {
 		c.inherit(a.Summary)
-		for _, k := range tree.Children(*s, a.ID) {
+		for _, k := range s.Children(a.ID) {
 			c.inherit(k.Summary)
 		}
 	}
@@ -1048,7 +1048,7 @@ func (c *run) confirmMerges(ctx context.Context, pairs []tree.PairScore, limit i
 	todo = head(todo, limit)
 	jobs := make([]func() (any, error), len(todo))
 	for i, p := range todo {
-		data := sameData{c.render(*tree.ByID(*s, p.A), true), c.render(*tree.ByID(*s, p.B), true), fixed3(p.Cos), p.Shared}
+		data := sameData{c.render(*s.Node(p.A), true), c.render(*s.Node(p.B), true), fixed3(p.Cos), p.Shared}
 		jobs[i] = func() (any, error) {
 			return decide(ctx, c, fncall.Spec[sameAnswer]{Name: "tree_same_topic", Schema: sameSchema, Data: data, Instruction: sameInstruction})
 		}
@@ -1073,11 +1073,11 @@ func (c *run) confirmMerges(ctx context.Context, pairs []tree.PairScore, limit i
 		if dead[p.A] || dead[p.B] {
 			continue
 		}
-		a, b := tree.ByID(*s, p.A), tree.ByID(*s, p.B)
+		a, b := s.Node(p.A), s.Node(p.B)
 		if a == nil || b == nil || a.Status == tree.NodeMerged || b.Status == tree.NodeMerged {
 			continue
 		}
-		size := func(n tree.Node) int { return len(tree.Members(*s, n)) }
+		size := func(n tree.Node) int { return len(s.Members(n)) }
 		from, into := *a, *b
 		if size(*a) > size(*b) || (size(*a) == size(*b) && a.CreatedSequence < b.CreatedSequence) {
 			from, into = *b, *a
@@ -1132,7 +1132,7 @@ type splitData struct {
 
 func (c *run) maybeSplit(ctx context.Context, nodeID string) error {
 	s := c.s
-	np := tree.ByID(*s, nodeID)
+	np := s.Node(nodeID)
 	if np == nil || np.Status == tree.NodeMerged || len(np.Owners) < tree.SplitMinOwners {
 		return nil
 	}
@@ -1314,7 +1314,7 @@ func (c *run) periodic(ctx context.Context) error {
 		ns := make([]tree.Node, len(cl))
 		var lists [][]pair
 		for j, id := range cl {
-			ns[j] = *tree.ByID(*s, id)
+			ns[j] = *s.Node(id)
 			lists = append(lists, pairsOf(ns[j].Summary))
 		}
 		inherited := pairSet(lists...)
@@ -1396,11 +1396,11 @@ func (c *run) links(ctx context.Context, target string, created bool, entities [
 	c.ops.add("link_candidates", len(cand))
 	views := make([]linkCandidateView, len(cand))
 	for i, p := range cand {
-		views[i] = linkCandidateView{i, p.KindOptions[0], c.render(*tree.ByID(*s, p.From), false), c.render(*tree.ByID(*s, p.To), true), p.Shared}
+		views[i] = linkCandidateView{i, p.KindOptions[0], c.render(*s.Node(p.From), false), c.render(*s.Node(p.To), true), p.Shared}
 	}
 	res, err := ask(ctx, c, fncall.Spec[linkAnswer]{
 		Name: "tree_link_confirm", Schema: linkConfirmSchema, Instruction: linkInstruction,
-		Data: linkData{c.render(*tree.ByID(*s, target), false), views},
+		Data: linkData{c.render(*s.Node(target), false), views},
 		Check: func(v linkAnswer) error {
 			if slices.ContainsFunc(v.Decisions, func(d linkDecision) bool { return d.Index >= len(cand) }) {
 				return errors.New("bad_index")
@@ -1425,7 +1425,7 @@ func (c *run) links(ctx context.Context, target string, created bool, entities [
 		if len(p.KindOptions) > 0 {
 			kind = p.KindOptions[0]
 		}
-		from, to := tree.ByID(*s, p.From), tree.ByID(*s, p.To)
+		from, to := s.Node(p.From), s.Node(p.To)
 		if from == nil || to == nil || from.Status == tree.NodeMerged || to.Status == tree.NodeMerged || from.ID == to.ID {
 			continue
 		}

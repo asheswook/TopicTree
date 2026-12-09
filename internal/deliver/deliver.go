@@ -48,7 +48,7 @@ type OrderedIDs struct {
 // kept, at most cap (negative counts from the end). Rule evidence of active rule
 // nodes is returned separately, at most 8.
 func OrderV3(s tree.Snapshot, selected []string, query string, docs map[string]string, cap int) OrderedIDs {
-	ns, prior := tree.Live(s), stringSet(s.Processed)
+	ns, prior := s.Live(), stringSet(s.Processed)
 	start := time.Now()
 	find := func(id string) *tree.Node {
 		for i := range ns {
@@ -75,7 +75,7 @@ func OrderV3(s tree.Snapshot, selected []string, query string, docs map[string]s
 		if n == nil {
 			continue
 		}
-		members := tree.Members(s, *n)
+		members := s.Members(*n)
 		memberDocs := make([]bm25.Doc, 0, len(members))
 		membersSet := stringSet(members)
 		for _, member := range members {
@@ -276,7 +276,7 @@ func TreeDeliveryPacket(s tree.Snapshot, selected []string, query string, docs m
 		}
 	}
 	for _, id := range selected {
-		if n := tree.ByID(s, id); n != nil && n.Status != tree.NodeMerged {
+		if n := s.Node(id); n != nil && n.Status != tree.NodeMerged {
 			summary := make([]string, 0, min(12, len(n.Summary)))
 			for _, f := range prefix(n.Summary, 12) {
 				summary = append(summary, jsstr.Slice(f.Text, 0, 220))

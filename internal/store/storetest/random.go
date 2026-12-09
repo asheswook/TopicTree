@@ -106,7 +106,7 @@ func (g *generator) pick(xs []string) string { return xs[g.rnd.IntN(len(xs))] }
 
 func liveIDs(s tree.Snapshot) []string {
 	var out []string
-	for _, n := range tree.Live(s) {
+	for _, n := range s.Live() {
 		out = append(out, n.ID)
 	}
 	return out
@@ -180,7 +180,7 @@ func (g *generator) randomOp(s tree.Snapshot, nodes []string) (tree.Op, bool) {
 	switch g.rnd.IntN(12) {
 	case 0, 1:
 		op := patch(n, g.facts(s, g.rnd.IntN(3)+1)...)
-		if cur := tree.ByID(s, n); cur != nil && len(cur.Summary) > 0 && g.rnd.IntN(3) == 0 {
+		if cur := s.Node(n); cur != nil && len(cur.Summary) > 0 && g.rnd.IntN(3) == 0 {
 			op.Remove = []int{g.rnd.IntN(len(cur.Summary))}
 		}
 		op.Aliases = []string{fmt.Sprint("alias ", g.rnd.IntN(4))}
@@ -233,7 +233,7 @@ func (g *generator) expected(s tree.Snapshot, ops []tree.Op) map[string]int {
 	out := map[string]int{}
 	for _, op := range ops {
 		for _, id := range []string{op.NodeID, op.From, op.Into} {
-			if n := tree.ByID(s, id); n != nil && len(out) < 2 {
+			if n := s.Node(id); n != nil && len(out) < 2 {
 				out[id] = n.Revision
 			}
 		}

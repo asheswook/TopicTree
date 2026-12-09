@@ -169,17 +169,17 @@ type view struct {
 }
 
 func nodeView(s tree.Snapshot, id string) (view, bool) {
-	n := tree.ByID(s, id)
+	n := s.Node(id)
 	if n == nil {
 		return view{}, false
 	}
 	v := view{ID: n.ID, Kind: n.Kind, Title: n.Title, Aliases: append([]string{}, n.Aliases[:min(4, len(n.Aliases))]...), ChildrenTitles: []string{}, Summary: []string{}}
 	if n.ParentID != nil && *n.ParentID != "" {
-		if p := tree.ByID(s, *n.ParentID); p != nil {
+		if p := s.Node(*n.ParentID); p != nil {
 			v.ParentTitle = new(p.Title)
 		}
 	}
-	for _, c := range tree.Children(s, n.ID) {
+	for _, c := range s.Children(n.ID) {
 		v.ChildrenTitles = append(v.ChildrenTitles, c.Title)
 	}
 	v.ChildrenTitles = v.ChildrenTitles[:min(4, len(v.ChildrenTitles))]
@@ -272,7 +272,7 @@ func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot f
 		return Result{}, false, err
 	}
 	snapshotMS := elapsed(started)
-	if len(tree.Live(s)) == 0 {
+	if len(s.Live()) == 0 {
 		return Result{}, false, nil
 	}
 	searchStart := time.Now()
@@ -305,8 +305,8 @@ func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot f
 	memberIDsOf := func(ids []string) []string {
 		var members []string
 		for _, id := range ids {
-			if n := tree.ByID(s, id); n != nil {
-				members = append(members, tree.Members(s, *n)...)
+			if n := s.Node(id); n != nil {
+				members = append(members, s.Members(*n)...)
 			}
 		}
 		var real []string

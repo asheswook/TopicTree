@@ -130,7 +130,10 @@ func testQueueOrder(t *testing.T, b Backend) {
 	for _, fn := range []func() error{
 		func() error { return f.s.Finish(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}) },
 		func() error { return f.s.Release(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}) },
-		func() error { _, err := f.s.Fail(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}, "x"); return err },
+		func() error {
+			_, err := f.s.Fail(f.ctx(), store.QueueItem{UserMessageID: u2, ClaimID: item.ClaimID}, "x")
+			return err
+		},
 	} {
 		if err := fn(); !errors.Is(err, store.ErrStaleClaim) {
 			t.Errorf("old claim error = %v, want ErrStaleClaim", err)

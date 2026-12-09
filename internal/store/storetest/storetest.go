@@ -113,7 +113,7 @@ func testWorkspace(t *testing.T, b Backend) {
 // order, followed by the rewritten and new links (one transaction, so one
 // created_at) by from, to and kind. seq maps message ids to sequences.
 func Canonical(prev, s tree.Snapshot, seq map[string]int) tree.Snapshot {
-	s = tree.Clone(s)
+	s = s.Clone()
 	bySeq := func(a, b string) int { return cmp.Or(cmp.Compare(seq[a], seq[b]), strings.Compare(a, b)) }
 	slices.SortStableFunc(s.Nodes, func(a, b tree.Node) int {
 		return cmp.Or(cmp.Compare(a.CreatedSequence, b.CreatedSequence), strings.Compare(a.ID, b.ID))

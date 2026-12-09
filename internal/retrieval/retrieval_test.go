@@ -123,7 +123,7 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 				t.Fatal(err)
 			}
 			var items []store.NodeVector
-			for _, n := range tree.Live(snap) {
+			for _, n := range snap.Live() {
 				text := tree.EmbedText(n)
 				if sha := tree.SHA256Hex(text); sha == embedded[n.ID] && (n.EmbeddedSHA256 == nil || *n.EmbeddedSHA256 != sha) {
 					items = append(items, store.NodeVector{NodeID: n.ID, SHA256: sha, Vector: scripted.Embed(g.Vocab, text)})

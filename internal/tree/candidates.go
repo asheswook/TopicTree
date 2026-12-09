@@ -33,7 +33,7 @@ func Descend(s Snapshot, query []float64, vec Vec, opts ...DescentOptions) []Des
 	opt := optional(opts, DescentOptions{})
 	threshold, top := valueOr(opt.Theta0, Theta0), valueOr(opt.Top, 3)
 	tops := []Node{}
-	for _, n := range Live(s) {
+	for _, n := range s.Live() {
 		if n.ParentID == nil {
 			tops = append(tops, n)
 		}
@@ -69,7 +69,7 @@ func Descend(s Snapshot, query []float64, vec Vec, opts ...DescentOptions) []Des
 				index[x.ID] = len(out)
 				out = append(out, x)
 			}
-			walk(Children(s, x.ID), depth+1)
+			walk(s.Children(x.ID), depth+1)
 		}
 	}
 	walk(tops, 0)
@@ -115,18 +115,18 @@ func pairScore(a, b Node, va, vb []float64) PairScore {
 }
 
 func comparableNodes(s Snapshot, a, b Node) bool {
-	return a.ID != b.ID && (a.Kind == NodeRule) == (b.Kind == NodeRule) && !Related(s, a.ID, b.ID)
+	return a.ID != b.ID && (a.Kind == NodeRule) == (b.Kind == NodeRule) && !s.Related(a.ID, b.ID)
 }
 
 // MergeCandidates scores the touched node against every other comparable live
 // node and returns merge candidates by score. strict overrides MergeCos.
 func MergeCandidates(s Snapshot, touchedID string, vec Vec, strict ...float64) []PairScore {
 	out := []PairScore{}
-	t, vt := ByID(s, touchedID), vec(touchedID)
+	t, vt := s.Node(touchedID), vec(touchedID)
 	if t == nil || t.Status == NodeMerged || vt == nil {
 		return out
 	}
-	for _, o := range Live(s) {
+	for _, o := range s.Live() {
 		vo := vec(o.ID)
 		if vo == nil || !comparableNodes(s, *t, o) {
 			continue
@@ -144,7 +144,7 @@ func MergeCandidates(s Snapshot, touchedID string, vec Vec, strict ...float64) [
 // (default SweepCos), by score.
 func SweepPairs(s Snapshot, vec Vec, threshold ...float64) []PairScore {
 	minCos := optional(threshold, SweepCos)
-	ns, out := Live(s), []PairScore{}
+	ns, out := s.Live(), []PairScore{}
 	for i, a := range ns {
 		for _, b := range ns[i+1:] {
 			va, vb := vec(a.ID), vec(b.ID)
@@ -172,10 +172,10 @@ func PairKey(a, b string) string {
 // RevisionSum adds the revisions of a and b (0 for a missing node).
 func RevisionSum(s Snapshot, a, b string) int {
 	total := 0
-	if n := ByID(s, a); n != nil {
+	if n := s.Node(a); n != nil {
 		total += n.Revision
 	}
-	if n := ByID(s, b); n != nil {
+	if n := s.Node(b); n != nil {
 		total += n.Revision
 	}
 	return total
@@ -440,7 +440,7 @@ func ParentClusters(s Snapshot, vec Vec, opts ...ParentClusterOptions) [][]strin
 	opt := optional(opts, ParentClusterOptions{})
 	minSim, maxSize := valueOr(opt.MinSim, ParentCos), valueOr(opt.MaxSize, 5)
 	tops := []string{}
-	for _, n := range Live(s) {
+	for _, n := range s.Live() {
 		if n.ParentID == nil && n.Kind != NodeRule && vec(n.ID) != nil {
 			tops = append(tops, n.ID)
 		}
@@ -494,12 +494,12 @@ type CrossLinkOptions struct {
 // share uncommon entities with the exchange, plus rule→target governs links.
 func CrossLinkCandidates(s Snapshot, nodeID string, exchangeEntities []string, created bool, vec Vec, opts ...CrossLinkOptions) []LinkPair {
 	out := []LinkPair{}
-	n, vn := ByID(s, nodeID), vec(nodeID)
+	n, vn := s.Node(nodeID), vec(nodeID)
 	if n == nil || n.Status == NodeMerged || vn == nil {
 		return out
 	}
 	opt := optional(opts, CrossLinkOptions{})
-	ns := Live(s)
+	ns := s.Live()
 	key := func(e string) string {
 		return jsstr.Remove(jsstr.Lower(e), jsstr.IsSpace)
 	}
@@ -513,10 +513,10 @@ func CrossLinkCandidates(s Snapshot, nodeID string, exchangeEntities []string, c
 			}
 		}
 	}
-	root := RootOf(s, n.ID)
+	root := s.Root(n.ID)
 	refs := []LinkPair{}
 	for _, m := range ns {
-		if m.ID == n.ID || RootOf(s, m.ID) == root || HasLink(s, n.ID, m.ID) {
+		if m.ID == n.ID || s.Root(m.ID) == root || HasLink(s, n.ID, m.ID) {
 			continue
 		}
 		shared := SharedEntities(exchangeEntities, m.Entities)

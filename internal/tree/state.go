@@ -82,7 +82,7 @@ func cloneLink(l Link) Link {
 }
 
 // Clone returns a deep copy of s (upstream structuredClone).
-func Clone(s Snapshot) Snapshot {
+func (s Snapshot) Clone() Snapshot {
 	s.Nodes, s.Links = slices.Clone(s.Nodes), slices.Clone(s.Links)
 	for i := range s.Nodes {
 		s.Nodes[i] = cloneNode(s.Nodes[i])
@@ -108,12 +108,12 @@ func filter[T any](xs []T, keep func(T) bool) []T {
 }
 
 // Live returns every node that is not merged.
-func Live(s Snapshot) []Node {
+func (s Snapshot) Live() []Node {
 	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged })
 }
 
-// ByID returns a pointer into s.Nodes, or nil.
-func ByID(s Snapshot, id string) *Node {
+// Node returns the node with id, a pointer into s.Nodes, or nil.
+func (s Snapshot) Node(id string) *Node {
 	for i := range s.Nodes {
 		if s.Nodes[i].ID == id {
 			return &s.Nodes[i]
@@ -123,7 +123,7 @@ func ByID(s Snapshot, id string) *Node {
 }
 
 // Children returns the live nodes whose parent is id.
-func Children(s Snapshot, id string) []Node {
+func (s Snapshot) Children(id string) []Node {
 	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged && pointsTo(n.ParentID, id) })
 }
 
@@ -133,11 +133,11 @@ func pointsTo(p *string, id string) bool { return p != nil && *p == id }
 func nonempty(p *string) bool { return p != nil && *p != "" }
 
 // Ancestors returns the parent chain of id, nearest first, at most 64 nodes.
-func Ancestors(s Snapshot, id string) []Node {
+func (s Snapshot) Ancestors(id string) []Node {
 	out := []Node{}
-	n := ByID(s, id)
+	n := s.Node(id)
 	for n != nil && nonempty(n.ParentID) && len(out) < 64 {
-		n = ByID(s, *n.ParentID)
+		n = s.Node(*n.ParentID)
 		if n != nil {
 			out = append(out, *n)
 		}
@@ -146,12 +146,12 @@ func Ancestors(s Snapshot, id string) []Node {
 }
 
 // Descendants returns every live node below id, depth-first from the last child.
-func Descendants(s Snapshot, id string) []Node {
+func (s Snapshot) Descendants(id string) []Node {
 	out, stack, seen := []Node{}, []string{id}, map[string]bool{}
 	for len(stack) != 0 {
 		cur := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		for _, c := range Children(s, cur) {
+		for _, c := range s.Children(cur) {
 			if seen[c.ID] {
 				continue
 			}
@@ -162,33 +162,33 @@ func Descendants(s Snapshot, id string) []Node {
 	return out
 }
 
-// RootOf returns the topmost ancestor of id, or id itself.
-func RootOf(s Snapshot, id string) string {
-	if as := Ancestors(s, id); len(as) > 0 {
+// Root returns the topmost ancestor of id, or id itself.
+func (s Snapshot) Root(id string) string {
+	if as := s.Ancestors(id); len(as) > 0 {
 		return as[len(as)-1].ID
 	}
 	return id
 }
 
 // Related reports whether one of a and b is an ancestor of the other.
-func Related(s Snapshot, a, b string) bool {
+func (s Snapshot) Related(a, b string) bool {
 	isID := func(id string) func(Node) bool { return func(n Node) bool { return n.ID == id } }
-	return slices.ContainsFunc(Ancestors(s, a), isID(b)) || slices.ContainsFunc(Ancestors(s, b), isID(a))
+	return slices.ContainsFunc(s.Ancestors(a), isID(b)) || slices.ContainsFunc(s.Ancestors(b), isID(a))
 }
 
 // Members returns the exchanges a node delivers: its own owners and mentions
 // followed by those of all live descendants.
-func Members(s Snapshot, n Node) []string {
+func (s Snapshot) Members(n Node) []string {
 	out := slices.Concat(n.Owners, n.Mentions)
-	for _, d := range Descendants(s, n.ID) {
+	for _, d := range s.Descendants(n.ID) {
 		out = append(out, d.Owners...)
 		out = append(out, d.Mentions...)
 	}
 	return Unique(out)
 }
 
-// OwnerNodeOf returns the first node (merged or not) owning the exchange, or nil.
-func OwnerNodeOf(s Snapshot, exchange string) *Node {
+// OwnerNode returns the first node (merged or not) owning the exchange, or nil.
+func (s Snapshot) OwnerNode(exchange string) *Node {
 	for i := range s.Nodes {
 		if slices.Contains(s.Nodes[i].Owners, exchange) {
 			return &s.Nodes[i]
@@ -198,14 +198,14 @@ func OwnerNodeOf(s Snapshot, exchange string) *Node {
 }
 
 // NoiseOnly reports whether the node owns exchanges and all of them are noise.
-func NoiseOnly(s Snapshot, n Node) bool {
+func (s Snapshot) NoiseOnly(n Node) bool {
 	return len(n.Owners) > 0 && !slices.ContainsFunc(n.Owners, func(o string) bool { return !slices.Contains(s.Noise, o) })
 }
 
 // CandidateNodes returns the search and selection candidates: all live nodes,
 // parents included, except nodes that only hold greetings.
-func CandidateNodes(s Snapshot) []Node {
-	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged && !NoiseOnly(s, n) })
+func (s Snapshot) CandidateNodes() []Node {
+	return filter(s.Nodes, func(n Node) bool { return n.Status != NodeMerged && !s.NoiseOnly(n) })
 }
 
 // NodeText joins the title, aliases and summary fact texts with newlines.

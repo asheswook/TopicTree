@@ -435,7 +435,7 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request, sp *space) error
 	if err != nil {
 		return err
 	}
-	s.write(w, http.StatusOK, statusResponse{Queue: q, Nodes: len(tree.Live(snap)), Links: len(snap.Links), Growth: s.Grower != nil})
+	s.write(w, http.StatusOK, statusResponse{Queue: q, Nodes: len(snap.Live()), Links: len(snap.Links), Growth: s.Grower != nil})
 	return nil
 }
 
@@ -473,7 +473,7 @@ func (s *Server) nodes(w http.ResponseWriter, r *http.Request, sp *space) error 
 		return err
 	}
 	out := []nodeSummary{}
-	for _, n := range tree.Live(snap) {
+	for _, n := range snap.Live() {
 		out = append(out, nodeSummary{ID: n.ID, ParentID: n.ParentID, Kind: n.Kind, Title: n.Title, Aliases: n.Aliases, Status: n.Status,
 			Depth: n.Depth, Revision: n.Revision, Facts: len(n.Summary), Owners: len(n.Owners)})
 	}
@@ -501,12 +501,12 @@ func (s *Server) node(w http.ResponseWriter, r *http.Request, sp *space) error {
 	if err != nil {
 		return err
 	}
-	n := tree.ByID(snap, id)
+	n := snap.Node(id)
 	if n == nil {
 		return fmt.Errorf("%w: node %s", errNotFound, id)
 	}
 	out := nodeResponse{Node: *n, Children: []string{}, Links: []tree.Link{}}
-	for _, c := range tree.Children(snap, id) {
+	for _, c := range snap.Children(id) {
 		out.Children = append(out.Children, c.ID)
 	}
 	for _, l := range snap.Links {

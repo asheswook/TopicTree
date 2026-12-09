@@ -85,7 +85,7 @@ func dedupeLast[T any](values []T, key func(T) string) []T {
 }
 
 func live1(s *Snapshot, id, code string) (*Node, error) {
-	n := ByID(*s, id)
+	n := s.Node(id)
 	if n == nil || n.Status == NodeMerged {
 		return nil, &Error{code, id}
 	}
@@ -104,12 +104,12 @@ func bump(n *Node, seq int) {
 // createNode appends the node and returns its index (pointers into s.Nodes
 // do not survive a later append).
 func createNode(s *Snapshot, op Op, seq int) (int, error) {
-	if ByID(*s, op.ID) != nil {
+	if s.Node(op.ID) != nil {
 		return 0, &Error{"node_id_collision", op.ID}
 	}
 	depth := 0
 	if nonempty(op.ParentID) {
-		p := ByID(*s, *op.ParentID)
+		p := s.Node(*op.ParentID)
 		if p == nil || p.Status == NodeMerged {
 			return 0, &Error{"invalid_parent", *op.ParentID}
 		}
@@ -137,7 +137,7 @@ func attach(s *Snapshot, op Op, ctx ApplyContext) error {
 	if err != nil {
 		return err
 	}
-	if slices.Contains(s.Processed, id) || OwnerNodeOf(*s, id) != nil {
+	if slices.Contains(s.Processed, id) || s.OwnerNode(id) != nil {
 		return &Error{"owner_not_exactly_one", id}
 	}
 	n.Owners = append(n.Owners, id)
@@ -152,7 +152,7 @@ func attach(s *Snapshot, op Op, ctx ApplyContext) error {
 	s.Entities[id] = ents
 	n.Entities = tail(Unique(slices.Concat(n.Entities, ents)), maxEntities)
 	for _, mid := range Unique(op.Mentions) {
-		if m := ByID(*s, mid); m != nil && m.Status != NodeMerged && m.ID != n.ID {
+		if m := s.Node(mid); m != nil && m.Status != NodeMerged && m.ID != n.ID {
 			m.Mentions = Unique(slices.Concat(m.Mentions, []string{id}))
 			bump(m, ctx.Sequence)
 		}
@@ -186,11 +186,11 @@ func mergeNodes(s *Snapshot, op Op, seq int) error {
 	if op.From == op.Into {
 		return &Error{Code: "self_merge"}
 	}
-	from, into := ByID(*s, op.From), ByID(*s, op.Into)
+	from, into := s.Node(op.From), s.Node(op.Into)
 	if from == nil || into == nil || from.Status == NodeMerged || into.Status == NodeMerged {
 		return &Error{Code: "merge_not_live"}
 	}
-	if Related(*s, op.From, op.Into) {
+	if s.Related(op.From, op.Into) {
 		return &Error{Code: "merge_ancestor_relation"}
 	}
 	facts := op.Summary
@@ -254,7 +254,7 @@ func splitNode(s *Snapshot, op Op, seq int) error {
 		c := &s.Nodes[i]
 		c.Owners, c.Summary, c.Revision = unionOrdered(s, p.Owners), p.Facts, 1
 	}
-	n = ByID(*s, op.NodeID) // createNode may have moved s.Nodes.
+	n = s.Node(op.NodeID) // createNode may have moved s.Nodes.
 	n.Owners = []string{}
 	bump(n, seq)
 	return RecomputeDepth(s)
@@ -271,7 +271,7 @@ func createParent(s *Snapshot, op Op, seq int) error {
 	var entities []string
 	var shared *string
 	for i, id := range op.MemberIDs {
-		m := ByID(*s, id)
+		m := s.Node(id)
 		if m == nil || m.Status == NodeMerged {
 			return &Error{Code: "invalid_parent_members"}
 		}
@@ -281,7 +281,7 @@ func createParent(s *Snapshot, op Op, seq int) error {
 		entities = append(entities, m.Entities...)
 	}
 	for _, id := range op.MemberIDs {
-		if !sameParent(ByID(*s, id).ParentID, shared) {
+		if !sameParent(s.Node(id).ParentID, shared) {
 			return &Error{Code: "parent_members_differ"}
 		}
 	}
@@ -293,7 +293,7 @@ func createParent(s *Snapshot, op Op, seq int) error {
 	p.Summary, p.Revision = op.Facts, 1
 	// upstream: a member listed twice is re-parented and bumped twice.
 	for _, id := range op.MemberIDs {
-		m := ByID(*s, id)
+		m := s.Node(id)
 		m.ParentID = new(op.ID)
 		m.Revision++
 	}
@@ -301,7 +301,7 @@ func createParent(s *Snapshot, op Op, seq int) error {
 }
 
 func addLink(s *Snapshot, op Op) error {
-	a, b := ByID(*s, op.From), ByID(*s, op.To)
+	a, b := s.Node(op.From), s.Node(op.To)
 	if a == nil || b == nil || a.Status == NodeMerged || b.Status == NodeMerged || a.ID == b.ID {
 		return &Error{Code: "invalid_link"}
 	}
@@ -392,7 +392,7 @@ func applyOp(s *Snapshot, op Op, ctx ApplyContext) error {
 			if err != nil {
 				return err
 			}
-			if p.ID == n.ID || slices.ContainsFunc(Ancestors(*s, p.ID), func(a Node) bool { return a.ID == n.ID }) {
+			if p.ID == n.ID || slices.ContainsFunc(s.Ancestors(p.ID), func(a Node) bool { return a.ID == n.ID }) {
 				return &Error{"parent_cycle", n.ID}
 			}
 		}
@@ -516,9 +516,9 @@ func ApplyOps(state Snapshot, ops []Op, ctx ApplyContext) (Applied, error) {
 		}
 		parsed = append(parsed, p)
 	}
-	s, log := Clone(state), make([]LogEntry, 0, len(parsed))
+	s, log := state.Clone(), make([]LogEntry, 0, len(parsed))
 	for _, op := range parsed {
-		pre := Clone(s)
+		pre := s.Clone()
 		if err := applyOp(&s, op, ctx); err != nil {
 			return Applied{}, err
 		}

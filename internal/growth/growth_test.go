@@ -174,7 +174,7 @@ func TestScenario(t *testing.T) {
 // withoutSHA clears embedding hashes and orders rows like the store, so
 // growth's local tree can be compared with the stored one.
 func withoutSHA(s tree.Snapshot) tree.Snapshot {
-	s = tree.Clone(s)
+	s = s.Clone()
 	for i := range s.Nodes {
 		s.Nodes[i].EmbeddedSHA256 = nil
 	}

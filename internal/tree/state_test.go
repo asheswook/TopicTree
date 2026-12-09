@@ -155,24 +155,24 @@ func TestStateHelpersGolden(t *testing.T) {
 		}
 	}
 	for _, f := range g.Helpers {
-		same("Ancestors("+f.Target+")", ids(Ancestors(s, f.Target)), f.Ancestors)
-		same("Descendants("+f.Target+")", ids(Descendants(s, f.Target)), f.Descendants)
-		same("Children("+f.Target+")", ids(Children(s, f.Target)), f.Children)
-		if got := RootOf(s, f.Target); got != f.Root {
-			t.Errorf("RootOf(%s) = %s, want %s", f.Target, got, f.Root)
+		same("Ancestors("+f.Target+")", ids(s.Ancestors(f.Target)), f.Ancestors)
+		same("Descendants("+f.Target+")", ids(s.Descendants(f.Target)), f.Descendants)
+		same("Children("+f.Target+")", ids(s.Children(f.Target)), f.Children)
+		if got := s.Root(f.Target); got != f.Root {
+			t.Errorf("Root(%s) = %s, want %s", f.Target, got, f.Root)
 		}
-		if got := Related(s, f.Target, g.Parent); got != f.Related {
+		if got := s.Related(f.Target, g.Parent); got != f.Related {
 			t.Errorf("Related(%s, %s) = %v, want %v", f.Target, g.Parent, got, f.Related)
 		}
-		n := ByID(s, f.Target)
+		n := s.Node(f.Target)
 		if n == nil {
 			if f.Embed != nil {
-				t.Errorf("ByID(%s) = nil, want a node", f.Target)
+				t.Errorf("Node(%s) = nil, want a node", f.Target)
 			}
 			continue
 		}
-		same("Members("+f.Target+")", Members(s, *n), f.Members)
-		if got := NoiseOnly(s, *n); got != f.NoiseOnly {
+		same("Members("+f.Target+")", s.Members(*n), f.Members)
+		if got := s.NoiseOnly(*n); got != f.NoiseOnly {
 			t.Errorf("NoiseOnly(%s) = %v, want %v", f.Target, got, f.NoiseOnly)
 		}
 		if got := NodeText(*n); got != f.Text {
@@ -183,15 +183,15 @@ func TestStateHelpersGolden(t *testing.T) {
 			t.Errorf("SHA256Hex(EmbedText(%s)) = %s, want %s", f.Target, got, f.Hash)
 		}
 	}
-	same("Live", ids(Live(s)), g.Live)
-	same("CandidateNodes", ids(CandidateNodes(s)), g.Candidates)
+	same("Live", ids(s.Live()), g.Live)
+	same("CandidateNodes", ids(s.CandidateNodes()), g.Candidates)
 	for _, pair := range g.Owners {
 		got := ""
-		if n := OwnerNodeOf(s, pair[0]); n != nil {
+		if n := s.OwnerNode(pair[0]); n != nil {
 			got = n.ID
 		}
 		if got != pair[1] {
-			t.Errorf("OwnerNodeOf(%s) = %q, want %q", pair[0], got, pair[1])
+			t.Errorf("OwnerNode(%s) = %q, want %q", pair[0], got, pair[1])
 		}
 	}
 }
