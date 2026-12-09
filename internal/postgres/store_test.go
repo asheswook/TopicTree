@@ -15,7 +15,8 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/asheswook/topictree/internal/storetest"
+	"github.com/asheswook/topictree/internal/store"
+	"github.com/asheswook/topictree/internal/store/storetest"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -189,7 +190,14 @@ func open(t *testing.T) storetest.Backend {
 	}
 	t.Cleanup(s.Close)
 	return storetest.Backend{
-		Store: s,
+		Open: func(id string) (store.Workspace, error) {
+			w, err := s.Workspace(id)
+			if err != nil {
+				return nil, err
+			}
+			return w, nil
+		},
+		Queued: s.QueuedWorkspaces,
 		Rewind: func(ctx context.Context, workspace string, d time.Duration) error {
 			by := fmt.Sprintf("%d microseconds", d.Microseconds())
 			if _, err := s.pool.Exec(ctx, `UPDATE knowledge_tree_queue SET retry_at=retry_at-$2::interval,claimed_until=claimed_until-$2::interval WHERE workspace_id=$1`, workspace, by); err != nil {

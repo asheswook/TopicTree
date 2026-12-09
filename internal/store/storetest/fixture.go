@@ -19,7 +19,7 @@ import (
 type fixture struct {
 	t    *testing.T
 	b    Backend
-	s    Store
+	s    store.Workspace
 	ws   string
 	conv string
 	next int
@@ -27,8 +27,16 @@ type fixture struct {
 	text map[string]string
 }
 
+// newFixture opens a new workspace of b.
 func newFixture(t *testing.T, b Backend) *fixture {
-	return &fixture{t: t, b: b, s: b.Store, ws: tree.NewUUID(), conv: tree.NewUUID(), next: 1, seq: map[string]int{}, text: map[string]string{}}
+	t.Helper()
+	f := &fixture{t: t, b: b, ws: tree.NewUUID(), conv: tree.NewUUID(), next: 1, seq: map[string]int{}, text: map[string]string{}}
+	s, err := b.Open(f.ws)
+	if err != nil {
+		t.Fatalf("Workspace(%s): %v", f.ws, err)
+	}
+	f.s = s
+	return f
 }
 
 // ctx is the context of the test currently using the fixture.
@@ -48,7 +56,7 @@ func (f *fixture) put(m store.Message) string {
 		m.Sequence = f.next
 	}
 	f.next = max(f.next, m.Sequence) + 1
-	if err := f.s.PutMessage(f.ctx(), f.ws, m); err != nil {
+	if err := f.s.PutMessage(f.ctx(), m); err != nil {
 		f.t.Fatalf("PutMessage(%+v): %v", m, err)
 	}
 	f.seq[m.ID], f.text[m.ID] = m.Sequence, m.Content
@@ -67,7 +75,7 @@ func (f *fixture) answer(user, content string, retained bool) string {
 
 func (f *fixture) snapshot() tree.Snapshot {
 	f.t.Helper()
-	s, err := f.s.ReadSnapshot(f.ctx(), f.ws)
+	s, err := f.s.ReadSnapshot(f.ctx())
 	if err != nil {
 		f.t.Fatalf("ReadSnapshot: %v", err)
 	}
@@ -76,7 +84,7 @@ func (f *fixture) snapshot() tree.Snapshot {
 
 func (f *fixture) version() string {
 	f.t.Helper()
-	v, err := f.s.TreeVersion(f.ctx(), f.ws)
+	v, err := f.s.TreeVersion(f.ctx())
 	if err != nil {
 		f.t.Fatalf("TreeVersion: %v", err)
 	}
@@ -107,7 +115,7 @@ func (f *fixture) apply(user string, ops []tree.Op, expected map[string]int) (tr
 	if err != nil {
 		f.t.Fatalf("pure ApplyOps: %v (the test batch must be valid)", err)
 	}
-	got, err := f.s.ApplyOps(f.ctx(), f.ws, tree.ApplyRequest{UserMessageID: user, Ops: ops, Expected: expected})
+	got, err := f.s.ApplyOps(f.ctx(), tree.ApplyRequest{UserMessageID: user, Ops: ops, Expected: expected})
 	if err != nil {
 		f.t.Fatalf("ApplyOps: %v", err)
 	}
@@ -147,7 +155,7 @@ func (f *fixture) reject(user string, ops []tree.Op, expected map[string]int, ta
 func (f *fixture) rejectErr(user string, ops []tree.Op, expected map[string]int, target error) error {
 	f.t.Helper()
 	prev, version := f.snapshot(), f.version()
-	_, err := f.s.ApplyOps(f.ctx(), f.ws, tree.ApplyRequest{UserMessageID: user, Ops: ops, Expected: expected})
+	_, err := f.s.ApplyOps(f.ctx(), tree.ApplyRequest{UserMessageID: user, Ops: ops, Expected: expected})
 	if !errors.Is(err, target) {
 		f.t.Errorf("ApplyOps error = %v, want %v", err, target)
 	}

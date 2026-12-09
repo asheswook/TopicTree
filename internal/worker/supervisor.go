@@ -9,19 +9,8 @@ import (
 	"time"
 
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/store"
 )
-
-// QueueStore is the store a Supervisor uses: a worker's store plus the
-// workspace list and the growth memo. *sqlite.Store and *postgres.Store
-// satisfy it.
-//
-//nolint:interfacebloat // Store plus the three calls supervision adds
-type QueueStore interface {
-	Store
-	QueuedWorkspaces(ctx context.Context) ([]string, error)
-	ReadMemo(ctx context.Context, workspace string) (map[string]int, error)
-	SaveMemo(ctx context.Context, workspace string, memo map[string]int) error
-}
 
 // Supervisor keeps one Worker per workspace and runs a workspace's worker
 // while its queue has open items: Run looks for such workspaces every Poll
@@ -29,13 +18,18 @@ type QueueStore interface {
 // running, and the drain ends once a claim finds nothing to run. Workers are
 // kept after their drain ends; Worker returns them for question time.
 //
-// Set Store and New, then call Run once. Worker and Wake may be called at any
-// time from any goroutine, also when Run is not running (then nothing grows).
+// Set Open, Queued and New, then call Run once. Worker and Wake may be
+// called at any time from any goroutine, also when Run is not running (then
+// nothing grows).
 type Supervisor struct {
-	Store QueueStore
+	// Open returns the store's handle of a workspace.
+	Open func(id string) (store.Workspace, error)
+	// Queued lists the workspaces with open queue items (the store's
+	// QueuedWorkspaces).
+	Queued func(ctx context.Context) ([]string, error)
 	// New returns the worker for a workspace. The supervisor sets its
-	// Workspace, Cache, Memo (from the store, before the first drain) and
-	// SaveMemo (to the store) when they are unset.
+	// Workspace (from Open), Cache, Memo (from the workspace, before the
+	// first drain) and SaveMemo (to the workspace) when they are unset.
 	New func(workspace string) *Worker
 	// Poll is how often Run looks for queued workspaces; 0 means IdlePoll.
 	Poll time.Duration
@@ -52,23 +46,30 @@ type Supervisor struct {
 	notify chan struct{}
 }
 
-// Worker returns the workspace's worker, creating it on first use.
-func (s *Supervisor) Worker(workspace string) *Worker {
+// Worker returns the workspace's worker, creating it on first use. It fails
+// only when Open does.
+func (s *Supervisor) Worker(workspace string) (*Worker, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if w := s.workers[workspace]; w != nil {
-		return w
+		return w, nil
 	}
 	w := s.New(workspace)
-	w.Workspace = workspace
+	if w.Workspace == nil {
+		ws, err := s.Open(workspace)
+		if err != nil {
+			return nil, err
+		}
+		w.Workspace = ws
+	}
 	if w.Cache == nil {
-		w.Cache = &SnapshotCache{Store: w.Store, Workspace: workspace}
+		w.Cache = &SnapshotCache{Workspace: w.Workspace}
 	}
 	if s.workers == nil {
 		s.workers = map[string]*Worker{}
 	}
 	s.workers[workspace] = w
-	return w
+	return w, nil
 }
 
 // Wake asks Run to drain the workspace's queue now instead of at the next
@@ -117,7 +118,7 @@ func (s *Supervisor) Run(ctx context.Context) error {
 	for {
 		var workspaces []string
 		if scan {
-			found, err := s.Store.QueuedWorkspaces(ctx)
+			found, err := s.Queued(ctx)
 			if err != nil && ctx.Err() == nil {
 				s.log().Warn("knowledge_tree.supervise_failed", "error", jsstr.Slice(err.Error(), 0, 200))
 			}
@@ -184,12 +185,20 @@ func (s *Supervisor) drain(ctx context.Context, workspace string) {
 			s.mu.Unlock()
 		}
 	}()
-	w := s.Worker(workspace)
+	w, err := s.Worker(workspace)
+	if err != nil {
+		// Only a malformed id fails, and retrying it cannot help.
+		s.log().Warn("knowledge_tree.supervise_failed", "workspace", workspace, "error", jsstr.Slice(err.Error(), 0, 200))
+		s.mu.Lock()
+		delete(s.drains, workspace)
+		s.mu.Unlock()
+		return
+	}
 	if w.SaveMemo == nil {
-		w.SaveMemo = func(ctx context.Context, memo map[string]int) error { return s.Store.SaveMemo(ctx, workspace, memo) }
+		w.SaveMemo = w.Workspace.SaveMemo
 	}
 	if w.Memo == nil {
-		memo, err := s.Store.ReadMemo(ctx, workspace)
+		memo, err := w.Workspace.ReadMemo(ctx)
 		if err != nil {
 			if ctx.Err() == nil {
 				s.log().Warn("knowledge_tree.memo_failed", "workspace", workspace, "error", jsstr.Slice(err.Error(), 0, 200))

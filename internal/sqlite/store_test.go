@@ -10,7 +10,8 @@ import (
 
 	"modernc.org/sqlite"
 
-	"github.com/asheswook/topictree/internal/storetest"
+	"github.com/asheswook/topictree/internal/store"
+	"github.com/asheswook/topictree/internal/store/storetest"
 )
 
 // open returns a store on a fresh database file.
@@ -23,7 +24,14 @@ func open(t *testing.T) storetest.Backend {
 	}
 	t.Cleanup(func() { s.Close() })
 	return storetest.Backend{
-		Store: s,
+		Open: func(id string) (store.Workspace, error) {
+			w, err := s.Workspace(id)
+			if err != nil {
+				return nil, err
+			}
+			return w, nil
+		},
+		Queued: s.QueuedWorkspaces,
 		Rewind: func(ctx context.Context, workspace string, d time.Duration) error {
 			if _, err := s.db.ExecContext(ctx, `UPDATE knowledge_tree_queue SET retry_at=retry_at-?1,claimed_until=claimed_until-?1 WHERE workspace_id=?2`, d.Microseconds(), workspace); err != nil {
 				return err

@@ -490,10 +490,7 @@ func ForgetImages(current tree.Snapshot, f tree.Forgotten, targets []string) (Fo
 // CheckApplyRequest validates a request like the upstream route's
 // ApplyRequest.parse, so a bad id or op fails with tree.ErrSchema before the store
 // runs any query.
-func CheckApplyRequest(workspace string, req tree.ApplyRequest) error {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return err
-	}
+func CheckApplyRequest(req tree.ApplyRequest) error {
 	b, err := req.MarshalJSON()
 	if err != nil {
 		return fmt.Errorf("%w: %v", tree.ErrSchema, err)
@@ -504,8 +501,8 @@ func CheckApplyRequest(workspace string, req tree.ApplyRequest) error {
 
 // CheckMessage validates a message before a store writes it: every id must be
 // a UUID and the role user or assistant (tree.ErrSchema).
-func CheckMessage(workspace string, m Message) error {
-	ids := append([]string{workspace, m.ID, m.ConversationID}, m.AppliedUserIDs...)
+func CheckMessage(m Message) error {
+	ids := append([]string{m.ID, m.ConversationID}, m.AppliedUserIDs...)
 	for _, p := range []*string{m.TaskID, m.ResponseTo} {
 		if p != nil {
 			ids = append(ids, *p)

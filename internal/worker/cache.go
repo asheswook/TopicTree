@@ -5,26 +5,20 @@ import (
 	"sync"
 	"time"
 
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
 // SnapshotTTL is how long a cached snapshot is served without revalidation.
 const SnapshotTTL = 15 * time.Second
 
-// snapshotSource is what SnapshotCache reads.
-type snapshotSource interface {
-	ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error)
-	TreeVersion(ctx context.Context, workspace string) (string, error)
-}
-
 // SnapshotCache serves question-time snapshots of one workspace (upstream
 // SnapshotCache): a snapshot younger than TTL is returned at once; an older
 // one is revalidated by tree version (one cheap query) and reused when the
 // version did not move. Concurrent revalidations share one call. It is safe
-// for concurrent use. The zero value is not usable; set Store and Workspace.
+// for concurrent use. The zero value is not usable; set Workspace.
 type SnapshotCache struct {
-	Store     snapshotSource
-	Workspace string
+	Workspace store.Workspace
 	// TTL defaults to SnapshotTTL.
 	TTL time.Duration
 
@@ -94,7 +88,7 @@ func (c *SnapshotCache) Get(ctx context.Context) (tree.Snapshot, error) {
 }
 
 func (c *SnapshotCache) revalidate(ctx context.Context, prior *cached) (tree.Snapshot, error) {
-	version, err := c.Store.TreeVersion(ctx, c.Workspace)
+	version, err := c.Workspace.TreeVersion(ctx)
 	if err != nil {
 		return tree.Snapshot{}, err
 	}
@@ -109,7 +103,7 @@ func (c *SnapshotCache) revalidate(ctx context.Context, prior *cached) (tree.Sna
 	// The version is read before the snapshot, so a concurrent write can only
 	// make the stored version older than the snapshot, which costs one extra
 	// read later, never a stale answer.
-	s, err := c.Store.ReadSnapshot(ctx, c.Workspace)
+	s, err := c.Workspace.ReadSnapshot(ctx)
 	if err != nil {
 		return tree.Snapshot{}, err
 	}

@@ -252,7 +252,7 @@ func (g *generator) forget(prev tree.Snapshot) {
 		t.Fatalf("pure ForgetExchanges: %v", err)
 	}
 	logged := len(g.f.ops())
-	got, err := g.f.s.Forget(g.f.ctx(), g.f.ws, targets)
+	got, err := g.f.s.Forget(g.f.ctx(), targets)
 	if err != nil {
 		t.Fatalf("Forget: %v", err)
 	}

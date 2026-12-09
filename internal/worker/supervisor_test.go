@@ -32,7 +32,7 @@ func TestSupervisor(t *testing.T) {
 		defer st.Close()
 		other := id(8)
 		put := func(ws, text string) string {
-			x, err := st.PutExchange(ctx, ws, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: text}, Assistant: []tree.ExchangeText{{Text: "answer"}}, RetentionAllowed: true})
+			x, err := handle(t, st, ws).PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: text}, Assistant: []tree.ExchangeText{{Text: "answer"}}, RetentionAllowed: true})
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -43,8 +43,8 @@ func TestSupervisor(t *testing.T) {
 		script := map[string][]string{"tree_attach:*": {create("Topic")}}
 		maps.Copy(script, defaults)
 		model := &scripted.Model{Script: script}
-		sup := &Supervisor{Store: st, New: func(string) *Worker {
-			return &Worker{Store: st, Embedder: scripted.Embedder{}, Judge: failingJudge{}, Model: model}
+		sup := &Supervisor{Open: bridge(st), Queued: st.QueuedWorkspaces, New: func(string) *Worker {
+			return &Worker{Embedder: scripted.Embedder{}, Judge: failingJudge{}, Model: model}
 		}}
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)
@@ -52,7 +52,7 @@ func TestSupervisor(t *testing.T) {
 		settle()
 
 		for _, ws := range []string{workspace, other} {
-			q, err := st.QueueStatus(ctx, ws)
+			q, err := handle(t, st, ws).QueueStatus(ctx)
 			if err != nil || q.Done != 1 || q.Pending+q.Claimed != 0 {
 				t.Errorf("queue of %s after start = %+v, %v; want 1 done", ws, q, err)
 			}
@@ -68,14 +68,14 @@ func TestSupervisor(t *testing.T) {
 		u := put(workspace, "Which Kafka topic retention should we use?")
 		sup.Wake(workspace)
 		settle()
-		if q, _ := st.QueueStatus(ctx, workspace); q.Done != 2 {
+		if q, _ := handle(t, st, workspace).QueueStatus(ctx); q.Done != 2 {
 			t.Errorf("queue after Wake = %+v, want 2 done", q)
 		}
-		snap, err := st.ReadSnapshot(ctx, workspace)
+		snap, err := handle(t, st, workspace).ReadSnapshot(ctx)
 		if err != nil || len(snap.Processed) != 2 || snap.Processed[1] != u {
 			t.Errorf("processed = %v, %v", snap.Processed, err)
 		}
-		if _, err := st.ReadMemo(ctx, workspace); err != nil {
+		if _, err := handle(t, st, workspace).ReadMemo(ctx); err != nil {
 			t.Errorf("ReadMemo: %v", err)
 		}
 
@@ -83,7 +83,7 @@ func TestSupervisor(t *testing.T) {
 		put(other, "Should the report include charts for revenue?")
 		time.Sleep(IdlePoll)
 		synctest.Wait()
-		if q, _ := st.QueueStatus(ctx, other); q.Done != 2 {
+		if q, _ := handle(t, st, other).QueueStatus(ctx); q.Done != 2 {
 			t.Errorf("queue after a poll = %+v, want 2 done", q)
 		}
 
@@ -104,7 +104,7 @@ func TestSupervisorCancelReleases(t *testing.T) {
 			t.Fatal(err)
 		}
 		defer st.Close()
-		if _, err := st.PutExchange(ctx, workspace, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: "How do I configure the Kafka cluster brokers?"}, RetentionAllowed: true}); err != nil {
+		if _, err := handle(t, st, workspace).PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: "How do I configure the Kafka cluster brokers?"}, RetentionAllowed: true}); err != nil {
 			t.Fatal(err)
 		}
 		holding := make(chan struct{}, 1)
@@ -113,8 +113,8 @@ func TestSupervisorCancelReleases(t *testing.T) {
 			<-ctx.Done()
 			return ctx.Err()
 		}}
-		sup := &Supervisor{Store: st, New: func(string) *Worker {
-			return &Worker{Store: st, Embedder: scripted.Embedder{}, Judge: failingJudge{}, Model: model}
+		sup := &Supervisor{Open: bridge(st), Queued: st.QueuedWorkspaces, New: func(string) *Worker {
+			return &Worker{Embedder: scripted.Embedder{}, Judge: failingJudge{}, Model: model}
 		}}
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)
@@ -124,7 +124,7 @@ func TestSupervisorCancelReleases(t *testing.T) {
 		if err := <-done; err != nil {
 			t.Errorf("Run = %v", err)
 		}
-		q, err := st.QueueStatus(ctx, workspace)
+		q, err := handle(t, st, workspace).QueueStatus(ctx)
 		if err != nil || q.Pending != 1 {
 			t.Errorf("queue after cancel = %+v, %v; want the claim released", q, err)
 		}

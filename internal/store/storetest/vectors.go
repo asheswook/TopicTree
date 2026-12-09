@@ -28,7 +28,7 @@ func angle(deg float64) []float64 {
 
 func (f *fixture) embed(items ...store.NodeVector) store.EmbedResult {
 	f.t.Helper()
-	res, err := f.s.SetEmbeddings(f.ctx(), f.ws, items)
+	res, err := f.s.SetEmbeddings(f.ctx(), items)
 	if err != nil {
 		f.t.Fatalf("SetEmbeddings: %v", err)
 	}
@@ -72,7 +72,7 @@ func testEmbeddings(t *testing.T, b Backend) {
 	}
 
 	// Stored values are float32, read back as their shortest decimal.
-	got, err := f.s.ReadVectors(f.ctx(), f.ws, nil)
+	got, err := f.s.ReadVectors(f.ctx(), nil)
 	if err != nil {
 		t.Fatalf("ReadVectors: %v", err)
 	}
@@ -93,7 +93,7 @@ func testEmbeddings(t *testing.T, b Backend) {
 		ids  []string
 		want []string
 	}{{nil, sorted(A, B)}, {[]string{}, nil}, {[]string{B, C, tree.NewUUID()}, []string{B}}} {
-		got, err := f.s.ReadVectors(f.ctx(), f.ws, c.ids)
+		got, err := f.s.ReadVectors(f.ctx(), c.ids)
 		if err != nil {
 			t.Fatalf("ReadVectors(%v): %v", c.ids, err)
 		}
@@ -116,11 +116,11 @@ func testEmbeddings(t *testing.T, b Backend) {
 
 	for _, bad := range [][]float64{unit(1, 0)[:10], unit(math.NaN(), 0), unit(math.Inf(1), 0), unit(1e39, 0)} {
 		item := f.item(A, bad)
-		if _, err := f.s.SetEmbeddings(f.ctx(), f.ws, []store.NodeVector{item}); err == nil {
+		if _, err := f.s.SetEmbeddings(f.ctx(), []store.NodeVector{item}); err == nil {
 			t.Errorf("SetEmbeddings(bad vector %v...) succeeded, want an error", bad[:2])
 		}
 	}
-	if _, err := f.s.SetEmbeddings(f.ctx(), f.ws, []store.NodeVector{{NodeID: "x", Vector: v}}); !errors.Is(err, tree.ErrSchema) {
+	if _, err := f.s.SetEmbeddings(f.ctx(), []store.NodeVector{{NodeID: "x", Vector: v}}); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("SetEmbeddings(bad id) error = %v, want ErrSchema", err)
 	}
 }
@@ -156,7 +156,7 @@ func testDenseSearch(t *testing.T, b Backend) {
 	query := angle(0)
 	want := []string{ids[0], ids[1], ids[2], ids[3], ids[4]}
 	for _, limit := range []int{48, 3, 0} {
-		got, err := f.s.DenseSearch(f.ctx(), f.ws, query, limit)
+		got, err := f.s.DenseSearch(f.ctx(), query, limit)
 		if err != nil {
 			t.Fatalf("DenseSearch: %v", err)
 		}
@@ -175,7 +175,7 @@ func testDenseSearch(t *testing.T, b Backend) {
 		}
 	}
 	// Exact ties at the same distance are ordered by id.
-	got, err := f.s.DenseSearch(f.ctx(), f.ws, angle(30), 2)
+	got, err := f.s.DenseSearch(f.ctx(), angle(30), 2)
 	if err != nil {
 		t.Fatalf("DenseSearch: %v", err)
 	}
@@ -184,14 +184,14 @@ func testDenseSearch(t *testing.T, b Backend) {
 	}
 	// Another workspace's vectors are never returned.
 	g := newFixture(t, b)
-	if got, err := g.s.DenseSearch(g.ctx(), g.ws, query, 48); err != nil || len(got) != 0 {
+	if got, err := g.s.DenseSearch(g.ctx(), query, 48); err != nil || len(got) != 0 {
 		t.Errorf("DenseSearch(other workspace) = %v, %v; want no hits", got, err)
 	}
-	if _, err := f.s.DenseSearch(f.ctx(), f.ws, query[:3], 48); !errors.Is(err, tree.ErrSchema) {
+	if _, err := f.s.DenseSearch(f.ctx(), query[:3], 48); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("DenseSearch(short vector) error = %v, want ErrSchema", err)
 	}
 	// A zero vector has no cosine: upstream's finite() parse rejects the row.
-	if _, err := f.s.DenseSearch(f.ctx(), f.ws, unit(0, 0), 48); err == nil {
+	if _, err := f.s.DenseSearch(f.ctx(), unit(0, 0), 48); err == nil {
 		t.Errorf("DenseSearch(zero query) succeeded, want an error for the NaN scores")
 	}
 }

@@ -19,6 +19,7 @@ import (
 	"github.com/asheswook/topictree/internal/deliver"
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -36,14 +37,6 @@ const (
 	// ExchangeEvidenceChars caps the evidence text of one exchange.
 	ExchangeEvidenceChars = 2_400
 )
-
-// Store is the part of the knowledge tree store retrieval uses.
-// *sqlite.Store and *postgres.Store satisfy it.
-type Store interface {
-	ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error)
-	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
-	DenseSearch(ctx context.Context, workspace string, vector []float64, limit int) ([]tree.SearchHit, error)
-}
 
 // Embedder embeds texts; *embed.Client satisfies it.
 type Embedder interface {
@@ -65,15 +58,14 @@ type Auxiliary struct {
 
 // Input is one retrieval.
 type Input struct {
-	Store    Store
-	Embedder Embedder
-	Judge    Judge
+	Workspace store.Workspace
+	Embedder  Embedder
+	Judge     Judge
 	// JudgeConfidence is the gate: the judge decides alone when its
 	// confidence is at or above it and it chose a candidate. Gates are
 	// judge-specific (docs/JUDGES.md); 0 means tree.ClefConfidence, Clef's
 	// upstream gate.
 	JudgeConfidence float64
-	Workspace       string
 	Query           string
 	MessageID       string
 	// Auxiliary is nil when no auxiliary model is available.
@@ -83,7 +75,7 @@ type Input struct {
 	// TreeEvidenceMaxBytes.
 	MaxBytes int
 	// Snapshot, if set, supplies the tree (for example from a cache);
-	// otherwise Store.ReadSnapshot is used.
+	// otherwise Workspace.ReadSnapshot is used.
 	Snapshot func(ctx context.Context) (tree.Snapshot, error)
 }
 
@@ -144,7 +136,7 @@ func recentTurns(ctx context.Context, in Input, s tree.Snapshot) ([]turn, error)
 	if len(ids) == 0 {
 		return []turn{}, nil
 	}
-	src, err := in.Store.ReadSources(ctx, in.Workspace, ids)
+	src, err := in.Workspace.ReadSources(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -236,7 +228,7 @@ func (d *docs) fetch(ctx context.Context, in Input, ids []string) error {
 	for i := range errs {
 		batch := missing[i*64 : min(len(missing), i*64+64)]
 		wg.Go(func() {
-			src, err := in.Store.ReadSources(ctx, in.Workspace, batch)
+			src, err := in.Workspace.ReadSources(ctx, batch)
 			if err != nil {
 				errs[i] = err
 				return
@@ -265,7 +257,7 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 	if in.Snapshot != nil {
 		s, err = in.Snapshot(ctx)
 	} else {
-		s, err = in.Store.ReadSnapshot(ctx, in.Workspace)
+		s, err = in.Workspace.ReadSnapshot(ctx)
 	}
 	if err != nil {
 		return nil, err
@@ -401,7 +393,7 @@ func search(ctx context.Context, in Input) ([]tree.SearchHit, error) {
 	if len(vs) != 1 {
 		return nil, fmt.Errorf("retrieval: embedder returned %d vectors for 1 text", len(vs))
 	}
-	return in.Store.DenseSearch(ctx, in.Workspace, vs[0], tree.SearchLimit)
+	return in.Workspace.DenseSearch(ctx, vs[0], tree.SearchLimit)
 }
 
 func judge(ctx context.Context, in Input, recent []turn, candidates []tree.ClefCandidate, ids []string, timing *Timing) *tree.ClefPick {

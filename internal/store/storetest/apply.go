@@ -52,7 +52,7 @@ func testReadSources(t *testing.T, b Backend) {
 		gone(a1),
 		src(u1, true, first, msg(a1, tree.RoleAssistant), msg(a6, tree.RoleAssistant)),
 	}
-	got, err := f.s.ReadSources(f.ctx(), f.ws, []string{u1, u2, synthetic, u3, denied, missing, a1, u1})
+	got, err := f.s.ReadSources(f.ctx(), []string{u1, u2, synthetic, u3, denied, missing, a1, u1})
 	if err != nil {
 		t.Fatalf("ReadSources: %v", err)
 	}
@@ -70,7 +70,7 @@ func testReadSources(t *testing.T, b Backend) {
 			answers = append(answers, tree.SourceMessage{MessageID: a, Role: tree.RoleAssistant, Sequence: g.seq[a], Text: g.text[a]})
 		}
 	}
-	got, err = g.s.ReadSources(g.ctx(), g.ws, []string{u})
+	got, err = g.s.ReadSources(g.ctx(), []string{u})
 	if err != nil {
 		t.Fatalf("ReadSources: %v", err)
 	}
@@ -81,7 +81,7 @@ func testReadSources(t *testing.T, b Backend) {
 		t.Errorf("ReadSources answers mismatch (-want +got):\n%s", diff)
 	}
 
-	if _, err := f.s.ReadSources(f.ctx(), f.ws, []string{"not-a-uuid"}); !errors.Is(err, tree.ErrSchema) {
+	if _, err := f.s.ReadSources(f.ctx(), []string{"not-a-uuid"}); !errors.Is(err, tree.ErrSchema) {
 		t.Errorf("ReadSources(bad id) error = %v, want ErrSchema", err)
 	}
 }
@@ -179,9 +179,6 @@ func testApplyRejections(t *testing.T, b Backend) {
 		f.reject(u2, []tree.Op{{Op: "set_title", NodeID: A, Title: ""}}, nil, tree.ErrSchema)
 		f.reject(u2, nil, nil, tree.ErrSchema)
 		f.reject(u2, []tree.Op{{Op: "set_title", NodeID: "nope", Title: "x"}}, nil, tree.ErrSchema)
-		if _, err := f.s.ApplyOps(f.ctx(), "nope", tree.ApplyRequest{UserMessageID: u2, Ops: []tree.Op{title}}); !errors.Is(err, tree.ErrSchema) {
-			t.Errorf("ApplyOps(bad workspace) error = %v, want ErrSchema", err)
-		}
 	})
 	f.t = t
 	// The rejected batches left nothing behind: the next valid batch applies.

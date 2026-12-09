@@ -32,18 +32,6 @@ const (
 	Tick = time.Second
 )
 
-// Store is the store worker uses. *sqlite.Store and *postgres.Store satisfy it.
-//
-//nolint:interfacebloat // growth, retrieval, the cache and the queue together
-type Store interface {
-	growth.Store
-	retrieval.Store
-	TreeVersion(ctx context.Context, workspace string) (string, error)
-	ClaimNext(ctx context.Context, workspace string) (store.QueueItem, bool, error)
-	Finish(ctx context.Context, workspace, userMessage, claim string) error
-	Fail(ctx context.Context, workspace, userMessage, claim, message string) (store.FailResult, error)
-}
-
 // Embedder embeds texts; *embed.Client satisfies it.
 type Embedder interface {
 	Embed(ctx context.Context, texts []string) ([][]float64, error)
@@ -53,9 +41,8 @@ type Embedder interface {
 // be called again after it returned, but not concurrently with itself.
 // Reference may be called concurrently with Run.
 type Worker struct {
-	Store     Store
+	Workspace store.Workspace
 	Embedder  Embedder
-	Workspace string
 	// Model makes growth decisions.
 	Model fncall.Model
 	// Judge, JudgeConfidence (its gate; 0 means Clef's upstream gate) and
@@ -97,7 +84,7 @@ func (w *Worker) log() *slog.Logger {
 func (w *Worker) cache() *SnapshotCache {
 	w.cacheOnce.Do(func() {
 		if w.Cache == nil {
-			w.Cache = &SnapshotCache{Store: w.Store, Workspace: w.Workspace}
+			w.Cache = &SnapshotCache{Workspace: w.Workspace}
 		}
 	})
 	return w.Cache
@@ -146,7 +133,7 @@ func (w *Worker) step(ctx context.Context) (wait time.Duration, idle bool) {
 	if w.Busy != nil && w.Busy() {
 		return orDefault(w.Tick, Tick), false
 	}
-	item, ok, err := w.Store.ClaimNext(ctx, w.Workspace)
+	item, ok, err := w.Workspace.ClaimNext(ctx)
 	if err != nil {
 		if ctx.Err() == nil {
 			w.log().Warn("knowledge_tree.tick_failed", "error", jsstr.Slice(err.Error(), 0, 200))
@@ -165,7 +152,7 @@ func (w *Worker) run(ctx context.Context, item store.QueueItem) time.Duration {
 	result, err := w.grow(ctx, item)
 	if err == nil {
 		w.cache().Invalidate()
-		err = w.Store.Finish(ctx, w.Workspace, item.UserMessageID, item.ClaimID)
+		err = w.Workspace.Finish(ctx, item.UserMessageID, item.ClaimID)
 	}
 	if err != nil {
 		if ctx.Err() != nil {
@@ -179,7 +166,7 @@ func (w *Worker) run(ctx context.Context, item store.QueueItem) time.Duration {
 		w.log().Warn("knowledge_tree.grow_failed", "reason", reason)
 		// upstream: .catch(() => undefined); a claim that is no longer held
 		// will be reclaimed when its lease ends.
-		_, _ = w.Store.Fail(ctx, w.Workspace, item.UserMessageID, item.ClaimID, reason)
+		_, _ = w.Workspace.Fail(ctx, item.UserMessageID, item.ClaimID, reason)
 		return orDefault(w.FailurePause, FailurePause)
 	}
 	w.log().Info("knowledge_tree.grown", "duration_ms", time.Since(started).Milliseconds(),
@@ -190,23 +177,14 @@ func (w *Worker) run(ctx context.Context, item store.QueueItem) time.Duration {
 // releaseTimeout bounds giving a claim back after Run was cancelled.
 const releaseTimeout = 2 * time.Second
 
-// releaser is implemented by stores that can give a claim back.
-type releaser interface {
-	Release(ctx context.Context, workspace, userMessage, claim string) error
-}
-
 // release gives back a claim whose growth was cut short by ctx, so the item
 // is retried after Release's 60 s instead of after the 10 min lease. Not
 // upstream: the daemon kept the lease.
 func (w *Worker) release(ctx context.Context, item store.QueueItem) {
-	r, ok := w.Store.(releaser)
-	if !ok {
-		return
-	}
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releaseTimeout)
 	defer cancel()
 	// Best effort: a claim that cannot be released expires with its lease.
-	_ = r.Release(ctx, w.Workspace, item.UserMessageID, item.ClaimID)
+	_ = w.Workspace.Release(ctx, item.UserMessageID, item.ClaimID)
 }
 
 // grow grows one exchange, re-reading the tree and retrying once when another
@@ -217,12 +195,12 @@ func (w *Worker) grow(ctx context.Context, item store.QueueItem) (growth.Result,
 		memo = map[string]int{}
 	}
 	for attempt := 0; ; attempt++ {
-		s, err := w.Store.ReadSnapshot(ctx, w.Workspace)
+		s, err := w.Workspace.ReadSnapshot(ctx)
 		if err != nil {
 			return growth.Result{}, err
 		}
 		r, err := growth.Grow(ctx, growth.Input{
-			Store: w.Store, Embedder: w.Embedder, Model: w.Model, Workspace: w.Workspace,
+			Workspace: w.Workspace, Embedder: w.Embedder, Model: w.Model,
 			Memo: memo, Snapshot: s, UserMessageID: item.UserMessageID, Sequence: item.Sequence, NewID: w.newID,
 		})
 		if err != nil && attempt == 0 && errors.Is(err, store.ErrStaleRevision) {
@@ -245,7 +223,7 @@ func (w *Worker) grow(ctx context.Context, item store.QueueItem) (growth.Result,
 // an error only when ctx ended.
 func (w *Worker) Reference(ctx context.Context, query, messageID string, maxBytes int) (*retrieval.Result, error) {
 	r, err := retrieval.Retrieve(ctx, retrieval.Input{
-		Store: w.Store, Embedder: w.Embedder, Judge: w.Judge, JudgeConfidence: w.JudgeConfidence, Workspace: w.Workspace,
+		Workspace: w.Workspace, Embedder: w.Embedder, Judge: w.Judge, JudgeConfidence: w.JudgeConfidence,
 		Query: query, MessageID: messageID, Auxiliary: w.Auxiliary, MaxBytes: maxBytes,
 		Snapshot: w.cache().Get,
 	})

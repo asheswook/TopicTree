@@ -27,24 +27,46 @@ const (
 
 func id(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
 
-// openStore opens a store with one queued exchange per text.
-func openStore(t *testing.T, texts ...string) *sqlite.Store {
+// handle returns the store's handle of workspace id.
+func handle(t *testing.T, st *sqlite.Store, id string) *sqlite.Workspace {
 	t.Helper()
-	ctx := context.Background()
-	s, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "tree.db"))
+	w, err := st.Workspace(id)
 	if err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { s.Close() })
+	return w
+}
+
+// bridge is the func main passes for opening workspaces of st.
+func bridge(st *sqlite.Store) func(string) (store.Workspace, error) {
+	return func(id string) (store.Workspace, error) {
+		w, err := st.Workspace(id)
+		if err != nil {
+			return nil, err
+		}
+		return w, nil
+	}
+}
+
+// openStore opens workspace in a new store with one queued exchange per text.
+func openStore(t *testing.T, texts ...string) *sqlite.Workspace {
+	t.Helper()
+	ctx := context.Background()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "tree.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { db.Close() })
+	s := handle(t, db, workspace)
 	for i, text := range texts {
 		u, a := id(1000+i), id(2000+i)
-		if err := s.PutMessage(ctx, workspace, store.Message{ID: u, ConversationID: conversation, Role: tree.RoleUser, Sequence: 10 + 2*i, Content: text, RetentionAllowed: true}); err != nil {
+		if err := s.PutMessage(ctx, store.Message{ID: u, ConversationID: conversation, Role: tree.RoleUser, Sequence: 10 + 2*i, Content: text, RetentionAllowed: true}); err != nil {
 			t.Fatal(err)
 		}
-		if err := s.PutMessage(ctx, workspace, store.Message{ID: a, ConversationID: conversation, Role: tree.RoleAssistant, Sequence: 11 + 2*i, Content: "답변 " + text, RetentionAllowed: true, ResponseTo: new(u)}); err != nil {
+		if err := s.PutMessage(ctx, store.Message{ID: a, ConversationID: conversation, Role: tree.RoleAssistant, Sequence: 11 + 2*i, Content: "답변 " + text, RetentionAllowed: true, ResponseTo: new(u)}); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := s.Enqueue(ctx, workspace, u); err != nil {
+		if _, err := s.Enqueue(ctx, u); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -61,8 +83,8 @@ var defaults = map[string][]string{
 	"tree_link_confirm:*":  {`{"decisions":[]}`},
 }
 
-func newWorker(s *sqlite.Store, model fncall.Model) *Worker {
-	return &Worker{Store: s, Embedder: scripted.Embedder{Vocab: []string{"kafka", "보고서"}}, Judge: failingJudge{}, Workspace: workspace, Model: model, newID: scripted.IDs()}
+func newWorker(s store.Workspace, model fncall.Model) *Worker {
+	return &Worker{Workspace: s, Embedder: scripted.Embedder{Vocab: []string{"kafka", "보고서"}}, Judge: failingJudge{}, Model: model, newID: scripted.IDs()}
 }
 
 func TestStepGrowsAndFinishes(t *testing.T) {
@@ -85,14 +107,14 @@ func TestStepGrowsAndFinishes(t *testing.T) {
 	if saved != 2 {
 		t.Errorf("memo saved %d times, want 2", saved)
 	}
-	st, err := s.QueueStatus(ctx, workspace)
+	st, err := s.QueueStatus(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
 	if st.Done != 2 || st.Pending+st.Claimed+st.Parked != 0 {
 		t.Errorf("queue = %+v, want 2 done", st)
 	}
-	snap, err := s.ReadSnapshot(ctx, workspace)
+	snap, err := s.ReadSnapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -118,15 +140,15 @@ func (failingJudge) Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, erro
 // staleOnce fails the first apply with a stale revision, as if another
 // writer had changed a node.
 type staleOnce struct {
-	*sqlite.Store
+	*sqlite.Workspace
 	failed atomic.Bool
 }
 
-func (s *staleOnce) ApplyOps(ctx context.Context, ws string, req tree.ApplyRequest) (tree.ApplyResult, error) {
+func (s *staleOnce) ApplyOps(ctx context.Context, req tree.ApplyRequest) (tree.ApplyResult, error) {
 	if s.failed.CompareAndSwap(false, true) {
 		return tree.ApplyResult{}, store.ErrStaleRevision
 	}
-	return s.Store.ApplyOps(ctx, ws, req)
+	return s.Workspace.ApplyOps(ctx, req)
 }
 
 func TestStepRetriesStaleRevisionOnce(t *testing.T) {
@@ -135,12 +157,11 @@ func TestStepRetriesStaleRevisionOnce(t *testing.T) {
 	script := map[string][]string{"tree_attach:" + id(1000): {create("보고서"), create("보고서")}}
 	maps.Copy(script, defaults)
 	model := &scripted.Model{Script: script}
-	w := newWorker(s, model)
-	w.Store = &staleOnce{Store: s}
+	w := newWorker(&staleOnce{Workspace: s}, model)
 	if wait := w.Step(t.Context()); wait != 0 {
 		t.Fatalf("Step waits %v, want 0", wait)
 	}
-	st, _ := s.QueueStatus(t.Context(), workspace)
+	st, _ := s.QueueStatus(t.Context())
 	if st.Done != 1 {
 		t.Errorf("queue = %+v, want done", st)
 	}
@@ -158,7 +179,7 @@ func TestStepFailurePausesAndRecords(t *testing.T) {
 	if wait := w.Step(t.Context()); wait != 3*time.Second {
 		t.Fatalf("Step after failure waits %v, want 3s", wait)
 	}
-	st, _ := s.QueueStatus(t.Context(), workspace)
+	st, _ := s.QueueStatus(t.Context())
 	if st.Pending != 1 {
 		t.Errorf("queue = %+v, want the item pending for retry", st)
 	}
@@ -171,7 +192,7 @@ func TestStepBusy(t *testing.T) {
 	if wait := w.Step(t.Context()); wait != Tick {
 		t.Fatalf("busy Step waits %v, want %v", wait, Tick)
 	}
-	st, _ := s.QueueStatus(t.Context(), workspace)
+	st, _ := s.QueueStatus(t.Context())
 	if st.Pending != 1 {
 		t.Errorf("busy Step claimed work: %+v", st)
 	}
@@ -181,7 +202,7 @@ func TestStepBusy(t *testing.T) {
 func TestRunIdlePolling(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		claims := &countingClaims{}
-		w := &Worker{Store: claims, Workspace: workspace, Cache: &SnapshotCache{Store: claims, Workspace: workspace}}
+		w := &Worker{Workspace: claims, Cache: &SnapshotCache{Workspace: claims}}
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error)
 		go func() { done <- w.Run(ctx) }()
@@ -199,31 +220,32 @@ func TestRunIdlePolling(t *testing.T) {
 
 // countingClaims is an empty store that counts ClaimNext calls.
 type countingClaims struct {
-	Store
-	n atomic.Int32
+	store.Workspace // nil: calling anything else panics
+	n               atomic.Int32
 }
 
-func (c *countingClaims) ClaimNext(context.Context, string) (store.QueueItem, bool, error) {
+func (c *countingClaims) ClaimNext(context.Context) (store.QueueItem, bool, error) {
 	c.n.Add(1)
 	return store.QueueItem{}, false, nil
 }
 
-func (c *countingClaims) TreeVersion(context.Context, string) (string, error) { return "0:0", nil }
+func (c *countingClaims) TreeVersion(context.Context) (string, error) { return "0:0", nil }
 
-func (c *countingClaims) ReadSnapshot(context.Context, string) (tree.Snapshot, error) {
+func (c *countingClaims) ReadSnapshot(context.Context) (tree.Snapshot, error) {
 	return tree.EmptyState(), nil
 }
 
 // versionStore counts snapshot reads and serves a settable version.
 type versionStore struct {
-	mu       sync.Mutex
-	version  string
-	reads    int
-	versions int
-	block    chan struct{}
+	store.Workspace // nil: calling anything else panics
+	mu              sync.Mutex
+	version         string
+	reads           int
+	versions        int
+	block           chan struct{}
 }
 
-func (v *versionStore) TreeVersion(ctx context.Context, _ string) (string, error) {
+func (v *versionStore) TreeVersion(ctx context.Context) (string, error) {
 	v.mu.Lock()
 	v.versions++
 	block := v.block
@@ -239,7 +261,7 @@ func (v *versionStore) TreeVersion(ctx context.Context, _ string) (string, error
 	return version, nil
 }
 
-func (v *versionStore) ReadSnapshot(context.Context, string) (tree.Snapshot, error) {
+func (v *versionStore) ReadSnapshot(context.Context) (tree.Snapshot, error) {
 	v.mu.Lock()
 	defer v.mu.Unlock()
 	v.reads++
@@ -251,7 +273,7 @@ func (v *versionStore) ReadSnapshot(context.Context, string) (tree.Snapshot, err
 func TestSnapshotCache(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &versionStore{version: "1:1"}
-		c := &SnapshotCache{Store: store, Workspace: workspace}
+		c := &SnapshotCache{Workspace: store}
 		ctx := context.Background()
 		get := func() string {
 			s, err := c.Get(ctx)

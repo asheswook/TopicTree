@@ -22,7 +22,7 @@ func testForget(t *testing.T, b Backend) {
 	u3 := f.user("gamma three")
 	queued := f.user("not grown yet")
 	for _, u := range []string{u1, u2, u3, queued} {
-		if _, err := f.s.Enqueue(f.ctx(), f.ws, u); err != nil {
+		if _, err := f.s.Enqueue(f.ctx(), u); err != nil {
 			t.Fatalf("Enqueue: %v", err)
 		}
 	}
@@ -44,7 +44,7 @@ func testForget(t *testing.T, b Backend) {
 		t.Fatalf("pure ForgetExchanges: %v", err)
 	}
 	other := tree.NewUUID()
-	got, err := f.s.Forget(f.ctx(), f.ws, []string{u1, u3, queued, other})
+	got, err := f.s.Forget(f.ctx(), []string{u1, u3, queued, other})
 	if err != nil {
 		t.Fatalf("Forget: %v", err)
 	}
@@ -73,7 +73,7 @@ func testForget(t *testing.T, b Backend) {
 
 	// Queue rows of every forgotten user message are done, claimed or not.
 	f.status(store.QueueStatus{Pending: 1, Done: 3})
-	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish(forgotten claim) error = %v, want ErrStaleClaim", err)
 	}
 	f.mustClaim(u2)
@@ -81,7 +81,7 @@ func testForget(t *testing.T, b Backend) {
 	// Forgetting nothing the tree refers to changes nothing and logs nothing.
 	logged, version = len(f.ops()), f.version()
 	for _, ids := range [][]string{nil, {other}, {u1}, {queued}} {
-		got, err := f.s.Forget(f.ctx(), f.ws, ids)
+		got, err := f.s.Forget(f.ctx(), ids)
 		if err != nil || len(got.Touched) != 0 || len(got.Removed) != 0 {
 			t.Errorf("Forget(%v) = %+v, %v; want nothing", ids, got, err)
 		}
@@ -108,7 +108,7 @@ func testConcurrentApply(t *testing.T, b Backend) {
 	var wg sync.WaitGroup
 	for i, u := range users {
 		wg.Go(func() {
-			_, errs[i] = f.s.ApplyOps(f.ctx(), f.ws, tree.ApplyRequest{UserMessageID: u, Ops: []tree.Op{
+			_, errs[i] = f.s.ApplyOps(f.ctx(), tree.ApplyRequest{UserMessageID: u, Ops: []tree.Op{
 				attach(A, u), patch(A, fact(fmt.Sprint("fact ", i), u, u, "concurrent")),
 			}})
 		})
@@ -141,7 +141,7 @@ func testConcurrentExpected(t *testing.T, b Backend) {
 	var wg sync.WaitGroup
 	for i, u := range []string{u1, u2} {
 		wg.Go(func() {
-			_, errs[i] = f.s.ApplyOps(f.ctx(), f.ws, tree.ApplyRequest{UserMessageID: u, Ops: []tree.Op{
+			_, errs[i] = f.s.ApplyOps(f.ctx(), tree.ApplyRequest{UserMessageID: u, Ops: []tree.Op{
 				{Op: "set_title", NodeID: A, Title: fmt.Sprint("title ", i)},
 			}, Expected: map[string]int{A: res.Revisions[A]}})
 		})
@@ -173,13 +173,13 @@ func testCanceled(t *testing.T, b Backend) {
 
 	ctx, cancel := context.WithCancel(f.ctx())
 	cancel()
-	if _, err := f.s.ApplyOps(ctx, f.ws, req); !errors.Is(err, context.Canceled) {
+	if _, err := f.s.ApplyOps(ctx, req); !errors.Is(err, context.Canceled) {
 		t.Errorf("ApplyOps(canceled) error = %v, want context.Canceled", err)
 	}
-	if _, err := f.s.ReadSnapshot(ctx, f.ws); !errors.Is(err, context.Canceled) {
+	if _, err := f.s.ReadSnapshot(ctx); !errors.Is(err, context.Canceled) {
 		t.Errorf("ReadSnapshot(canceled) error = %v, want context.Canceled", err)
 	}
-	if _, _, err := f.s.ClaimNext(ctx, f.ws); !errors.Is(err, context.Canceled) {
+	if _, _, err := f.s.ClaimNext(ctx); !errors.Is(err, context.Canceled) {
 		t.Errorf("ClaimNext(canceled) error = %v, want context.Canceled", err)
 	}
 
@@ -190,7 +190,7 @@ func testCanceled(t *testing.T, b Backend) {
 	ctx, cancel = context.WithCancel(f.ctx())
 	done := make(chan error, 1)
 	go func() {
-		_, err := f.s.ApplyOps(ctx, f.ws, req)
+		_, err := f.s.ApplyOps(ctx, req)
 		done <- err
 	}()
 	select {

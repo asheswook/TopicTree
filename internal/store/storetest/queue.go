@@ -14,7 +14,7 @@ import (
 
 func (f *fixture) claim() (store.QueueItem, bool) {
 	f.t.Helper()
-	item, ok, err := f.s.ClaimNext(f.ctx(), f.ws)
+	item, ok, err := f.s.ClaimNext(f.ctx())
 	if err != nil {
 		f.t.Fatalf("ClaimNext: %v", err)
 	}
@@ -39,7 +39,7 @@ func (f *fixture) noClaim(why string) {
 
 func (f *fixture) status(want store.QueueStatus) {
 	f.t.Helper()
-	got, err := f.s.QueueStatus(f.ctx(), f.ws)
+	got, err := f.s.QueueStatus(f.ctx())
 	if err != nil {
 		f.t.Fatalf("QueueStatus: %v", err)
 	}
@@ -67,24 +67,24 @@ func testQueueOrder(t *testing.T, b Backend) {
 		id   string
 		want store.EnqueueResult
 	}{{u2, store.EnqueueResult{Created: true, State: store.QueuePending}}, {u2, store.EnqueueResult{State: store.QueuePending}}} {
-		got, err := f.s.Enqueue(f.ctx(), f.ws, c.id)
+		got, err := f.s.Enqueue(f.ctx(), c.id)
 		if err != nil || got != c.want {
 			t.Errorf("Enqueue(%s) = %+v, %v; want %+v", c.id, got, err, c.want)
 		}
 	}
 	for _, id := range []string{a, synthetic, tree.NewUUID()} {
-		if _, err := f.s.Enqueue(f.ctx(), f.ws, id); !errors.Is(err, store.ErrInvalidSource) {
+		if _, err := f.s.Enqueue(f.ctx(), id); !errors.Is(err, store.ErrInvalidSource) {
 			t.Errorf("Enqueue(%s) error = %v, want ErrInvalidSource", id, err)
 		}
 	}
-	if _, err := f.s.Enqueue(f.ctx(), tree.NewUUID(), u1); !errors.Is(err, store.ErrInvalidSource) {
+	if _, err := newFixture(t, b).s.Enqueue(f.ctx(), u1); !errors.Is(err, store.ErrInvalidSource) {
 		t.Errorf("Enqueue(other workspace) error = %v, want ErrInvalidSource", err)
 	}
-	n, err := f.s.EnqueueBackfill(f.ctx(), f.ws)
+	n, err := f.s.EnqueueBackfill(f.ctx())
 	if err != nil || n != 2 {
 		t.Errorf("EnqueueBackfill = %d, %v; want 2 (u1, u3)", n, err)
 	}
-	if n, err := f.s.EnqueueBackfill(f.ctx(), f.ws); err != nil || n != 0 {
+	if n, err := f.s.EnqueueBackfill(f.ctx()); err != nil || n != 0 {
 		t.Errorf("EnqueueBackfill again = %d, %v; want 0", n, err)
 	}
 	f.status(store.QueueStatus{Pending: 3})
@@ -107,16 +107,16 @@ func testQueueOrder(t *testing.T, b Backend) {
 	f.noClaim("u1 is leased")
 	f.status(store.QueueStatus{Pending: 2, Claimed: 1})
 
-	if err := f.s.Finish(f.ctx(), f.ws, u1, tree.NewUUID()); !errors.Is(err, store.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), u1, tree.NewUUID()); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish(wrong claim) error = %v, want ErrStaleClaim", err)
 	}
-	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); err != nil {
+	if err := f.s.Finish(f.ctx(), u1, item.ClaimID); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
-	if err := f.s.Finish(f.ctx(), f.ws, u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
+	if err := f.s.Finish(f.ctx(), u1, item.ClaimID); !errors.Is(err, store.ErrStaleClaim) {
 		t.Errorf("Finish twice error = %v, want ErrStaleClaim", err)
 	}
-	if got, err := f.s.Enqueue(f.ctx(), f.ws, u1); err != nil || got != (store.EnqueueResult{State: store.QueueDone}) {
+	if got, err := f.s.Enqueue(f.ctx(), u1); err != nil || got != (store.EnqueueResult{State: store.QueueDone}) {
 		t.Errorf("Enqueue(done) = %+v, %v; want state done", got, err)
 	}
 
@@ -128,9 +128,9 @@ func testQueueOrder(t *testing.T, b Backend) {
 		t.Errorf("re-claim = %+v, want attempt 2 with a new claim id", again)
 	}
 	for _, fn := range []func() error{
-		func() error { return f.s.Finish(f.ctx(), f.ws, u2, item.ClaimID) },
-		func() error { return f.s.Release(f.ctx(), f.ws, u2, item.ClaimID) },
-		func() error { _, err := f.s.Fail(f.ctx(), f.ws, u2, item.ClaimID, "x"); return err },
+		func() error { return f.s.Finish(f.ctx(), u2, item.ClaimID) },
+		func() error { return f.s.Release(f.ctx(), u2, item.ClaimID) },
+		func() error { _, err := f.s.Fail(f.ctx(), u2, item.ClaimID, "x"); return err },
 	} {
 		if err := fn(); !errors.Is(err, store.ErrStaleClaim) {
 			t.Errorf("old claim error = %v, want ErrStaleClaim", err)
@@ -138,14 +138,14 @@ func testQueueOrder(t *testing.T, b Backend) {
 	}
 
 	// Release gives the claim back without counting it; the item waits 60s.
-	if err := f.s.Release(f.ctx(), f.ws, u2, again.ClaimID); err != nil {
+	if err := f.s.Release(f.ctx(), u2, again.ClaimID); err != nil {
 		t.Fatalf("Release: %v", err)
 	}
 	f.noClaim("released item waits 60 seconds")
 	f.rewind(61 * time.Second)
 	if item := f.mustClaim(u2); item.Attempts != 2 {
 		t.Errorf("claim after release = %+v, want attempts 2 (the released claim is not counted)", item)
-	} else if err := f.s.Finish(f.ctx(), f.ws, u2, item.ClaimID); err != nil {
+	} else if err := f.s.Finish(f.ctx(), u2, item.ClaimID); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
 	f.mustClaim(u3)
@@ -156,7 +156,7 @@ func testQueueRetry(t *testing.T, b Backend) {
 	f := newFixture(t, b)
 	u1 := f.user("fails")
 	u2 := f.user("waits")
-	if n, err := f.s.EnqueueBackfill(f.ctx(), f.ws); err != nil || n != 2 {
+	if n, err := f.s.EnqueueBackfill(f.ctx()); err != nil || n != 2 {
 		t.Fatalf("EnqueueBackfill = %d, %v", n, err)
 	}
 	long := strings.Repeat("e", 2500)
@@ -166,7 +166,7 @@ func testQueueRetry(t *testing.T, b Backend) {
 			t.Fatalf("attempt %d: claim = %+v", attempt, item)
 		}
 		before := time.Now()
-		res, err := f.s.Fail(f.ctx(), f.ws, u1, item.ClaimID, long)
+		res, err := f.s.Fail(f.ctx(), u1, item.ClaimID, long)
 		if err != nil {
 			t.Fatalf("Fail: %v", err)
 		}
@@ -191,42 +191,17 @@ func testQueueRetry(t *testing.T, b Backend) {
 	f.status(store.QueueStatus{Pending: 1, Parked: 1})
 	// Parked items are skipped: the queue moves on.
 	item := f.mustClaim(u2)
-	if err := f.s.Finish(f.ctx(), f.ws, u2, item.ClaimID); err != nil {
+	if err := f.s.Finish(f.ctx(), u2, item.ClaimID); err != nil {
 		t.Fatalf("Finish: %v", err)
 	}
 	f.noClaim("only a parked item left")
-	if n, err := f.s.RequeueParked(f.ctx(), f.ws); err != nil || n != 1 {
+	if n, err := f.s.RequeueParked(f.ctx()); err != nil || n != 1 {
 		t.Errorf("RequeueParked = %d, %v; want 1", n, err)
 	}
 	if item := f.mustClaim(u1); item.Attempts != 1 {
 		t.Errorf("claim after requeue = %+v, want attempts reset to 1", item)
 	}
-	if n, err := f.s.RequeueParked(f.ctx(), f.ws); err != nil || n != 0 {
+	if n, err := f.s.RequeueParked(f.ctx()); err != nil || n != 0 {
 		t.Errorf("RequeueParked again = %d, %v; want 0", n, err)
-	}
-}
-
-func testQueueAllWorkspaces(t *testing.T, b Backend) {
-	// Workspaces are tried by lowest open sequence; ours use sequences far
-	// below any other test's (which start at 1), so they come first.
-	f, g := newFixture(t, b), newFixture(t, b)
-	fu := f.put(store.Message{Role: tree.RoleUser, Sequence: -200, Content: "f"})
-	gu := g.put(store.Message{Role: tree.RoleUser, Sequence: -100, Content: "g"})
-	for _, x := range []struct {
-		f *fixture
-		u string
-	}{{f, fu}, {g, gu}} {
-		if _, err := x.f.s.Enqueue(x.f.ctx(), x.f.ws, x.u); err != nil {
-			t.Fatalf("Enqueue: %v", err)
-		}
-	}
-	first, ok, err := f.s.ClaimNext(f.ctx(), "")
-	if err != nil || !ok || first.UserMessageID != fu {
-		t.Fatalf("ClaimNext(all) = %+v, %v, %v; want %s", first, ok, err, fu)
-	}
-	// f's workspace holds a lease, so it is skipped.
-	second, ok, err := f.s.ClaimNext(f.ctx(), "")
-	if err != nil || !ok || second.UserMessageID != gu {
-		t.Fatalf("ClaimNext(all) = %+v, %v, %v; want %s", second, ok, err, gu)
 	}
 }

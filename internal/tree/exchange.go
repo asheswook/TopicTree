@@ -25,7 +25,7 @@ type NewExchange struct {
 // CheckExchange validates x before a store writes it and fills in missing
 // message ids. Ids must be UUIDs and distinct, texts must be storable in a
 // text column (ErrSchema).
-func CheckExchange(workspace string, x NewExchange) (NewExchange, error) {
+func CheckExchange(x NewExchange) (NewExchange, error) {
 	x.Assistant = append([]ExchangeText(nil), x.Assistant...)
 	if x.User.ID == "" {
 		x.User.ID = NewUUID()
@@ -35,7 +35,7 @@ func CheckExchange(workspace string, x NewExchange) (NewExchange, error) {
 			x.Assistant[i].ID = NewUUID()
 		}
 	}
-	ids := []string{workspace, x.ConversationID, x.User.ID}
+	ids := []string{x.ConversationID, x.User.ID}
 	for _, a := range x.Assistant {
 		ids = append(ids, a.ID)
 	}
@@ -48,8 +48,8 @@ func CheckExchange(workspace string, x NewExchange) (NewExchange, error) {
 	for i := range x.Assistant {
 		x.Assistant[i].ID = strings.ToLower(x.Assistant[i].ID)
 	}
-	ids = append(ids[:1], ExchangeIDs(x)...)
-	if len(Unique(ids[1:])) != len(ids)-1 {
+	ids = ExchangeIDs(x)
+	if len(Unique(ids)) != len(ids) {
 		return x, fmt.Errorf("%w: exchange message ids are not distinct", ErrSchema)
 	}
 	for _, t := range append([]ExchangeText{x.User}, x.Assistant...) {

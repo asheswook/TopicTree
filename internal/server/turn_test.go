@@ -37,8 +37,8 @@ func TestTurns(t *testing.T) {
 
 	// The worker's script keys on user1; this exchange has another id, so
 	// script it under that id too.
-	f.workers.Worker(workspace).Model = scriptFor(turn.UserMessageID)
-	if wait := f.workers.Worker(workspace).Step(ctx); wait != 0 {
+	f.worker(t).Model = scriptFor(turn.UserMessageID)
+	if wait := f.worker(t).Step(ctx); wait != 0 {
 		t.Fatalf("Step = %v, want growth", wait)
 	}
 	w = f.do(ctx, "PUT", reply, `{"text":"late"}`)

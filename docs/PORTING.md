@@ -13,12 +13,12 @@ Upstream: https://github.com/asheswook/cracker @ `a6f0ef3` (MIT). Reference sour
 3. **Platform constraints live at the edges.** Hook/MCP/agent adapters (Claude Code, Codex, OpenCode) and their limits
    (e.g. 10k-char injection) are handled in adapter packages later, never inside core packages.
 4. Storage: Postgres (pgvector HNSW, as upstream) and SQLite (same contract; dense search = exact cosine top-N in
-   memory). Same method set on two concrete types (no shared interface package), one contract suite
-   (`internal/storetest`). See *Storage*.
+   memory). Two concrete stores whose per-workspace handles implement one shared interface, `store.Workspace`,
+   declared once in package `store`; one contract suite (`internal/store/storetest`). See *Storage*.
 
 ## Package layout and dependency direction
 
-Code follows the general Go style guide at `~/go-style/` (start with its README; invariants are mandatory). This file adds only port-specific rules, which win over the general guide where they conflict (see *Parity beats idiom*). Packages are nouns, not layers; interfaces are declared by consumers.
+Code follows the general Go style guide at `~/go-style/` (start with its README; invariants are mandatory). This file adds only port-specific rules, which win over the general guide where they conflict (see *Parity beats idiom*). Packages are nouns, not layers; an interface is declared once, by the package that owns the concept (`store.Workspace`, `retrieval.Judge`, `fncall.Model`).
 
 ```
 internal/jsstr        JS-parity string/number/JSON helpers (no deps)
@@ -35,17 +35,20 @@ internal/golden       test-only: loads parity goldens, compares JSON token-by-to
 internal/scripted     test-only: the scenario fakes (fakeEmbed, scripted model, id counter)  → fncall, tree
 internal/fncall       askTree: one function call + validation-repair rounds; zod-subset schemas (JSON schema
                       + parse with zod's issue text); declares `Model`                        → jsstr
-internal/sqlite       store on SQLite (exact cosine top-N in memory for dense search)        → tree
-internal/postgres     store on Postgres + pgvector HNSW (upstream SQL)                       → tree
-internal/storetest    contract suite run against both stores                                 → tree
-internal/growth       knowledge-tree-growth.ts; declares its store/embedder/LLM interfaces    → tree, fncall
-internal/retrieval    knowledge-tree-retrieval.ts; declares its store/judge/LLM interfaces    → tree, deliver, fncall
+internal/sqlite       store on SQLite (exact cosine top-N in memory for dense search)        → store, tree
+internal/postgres     store on Postgres + pgvector HNSW (upstream SQL)                       → store, tree
+internal/store        store.Workspace (the one shared interface), storage types, sentinels, shared codec,
+                      pure parts of store.ts                                                  → tree, jsstr
+internal/store/storetest  contract suite run against both stores                             → store, tree
+internal/growth       knowledge-tree-growth.ts; takes a store.Workspace                       → store, tree, fncall
+internal/retrieval    knowledge-tree-retrieval.ts; takes a store.Workspace; declares Judge    → store, tree, deliver, fncall
 internal/worker       knowledge-tree.ts (claim → grow → finish/fail loop, snapshot cache)     → growth, retrieval, fncall
 cmd/...               wiring only (main builds concrete stores/clients and passes them in)
 ```
 
-Pure packages never import I/O packages. `growth`/`retrieval` declare the interfaces they consume; `sqlite.Store`,
-`postgres.Store`, `clef.Client` etc. satisfy them implicitly. Upstream's HTTP hop (daemon → control routes)
+Pure packages never import I/O packages. Every consumer of a store takes a `store.Workspace` handle; `main`
+passes the server and the supervisor a func that opens one (`(*sqlite.Store).Workspace` or
+`(*postgres.Store).Workspace`, returning an explicit nil interface on failure) and `QueuedWorkspaces`. Upstream's HTTP hop (daemon → control routes)
 disappears: each `TreeClient` method maps to a store or model call.
 
 Judge: `retrieval` consumes `Judge(ctx, tree.ClefRequest) (tree.ClefRaw, error)` (raw answer: `Choice`,
@@ -137,8 +140,10 @@ Behaviour kept on purpose even if it looks wrong. Each entry: location, behaviou
   to the end of `readSnapshot`'s link order (`ORDER BY created_at,…`); unchanged links keep their position.
 - `store.ts setEmbeddings`: the vector is validated only for items whose hash matches; a malformed vector of a stale
   item is reported as stale, not as an error. An invalid vector of a fresh item fails the whole call.
-- `store.ts claimNext(null)`: tries at most 32 workspaces by their lowest open sequence; with more busy workspaces
-  some may starve until the first 32 drain. Kept.
+- `store.ts claimNext(null)`: not ported. Upstream tries at most 32 workspaces by their lowest open sequence. Here
+  every claim is made on a workspace handle (`Workspace.ClaimNext`); the supervisor lists queued workspaces
+  (`QueuedWorkspaces`) and drains each one. No caller needed the all-workspaces claim, so its branch and contract
+  test were removed with the move to handles (docs/REFACTOR.md, decision 2).
 
 ## Parity gaps
 
@@ -202,8 +207,7 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
   `readSnapshot` link order is identical even if the clock steps back.
 - **Ordering ties that upstream leaves to the planner** are fixed in both stores: forget targets follow the input
   id order (upstream: `SELECT id … =ANY(…)` without ORDER BY; affects only `forgotten` in the logged image); noise rows by
-  `m.sequence, user_message_id`; the head queue row by `sequence, id`; `claimNext(null)` workspaces by
-  `min(sequence), workspace_id`; `readVectors` rows by `id` (upstream: no ORDER BY).
+  `m.sequence, user_message_id`; the head queue row by `sequence, id`; `readVectors` rows by `id` (upstream: no ORDER BY).
 - **`readVectors` element values** are what upstream gets from `embedding::text` + `JSON.parse`: each float32 printed
   as its shortest round-trip decimal and parsed as float64 (`store.ReadVector`), e.g. `0.1`, not
   `float64(float32(0.1))`. Inputs are converted as pgvector does (`strtof` of `JSON.stringify`'s decimal,
@@ -217,11 +221,13 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
 
 ## Storage
 
-Packages `internal/postgres` and `internal/sqlite` each export `Store` with the same methods:
-`PutMessage` (this product owns messages; upstream read the host app's table), `ReadSnapshot`, `TreeVersion`,
-`ReadSources`, `ApplyOps`, `SetEmbeddings`, `ReadVectors`, `DenseSearch`, `Enqueue`, `EnqueueBackfill`, `ClaimNext`
-(`""` = all workspaces), `Finish`, `Fail`, `Release`, `RequeueParked`, `QueueStatus`, `Forget`, and for the
-service (docs/SERVICE.md) `PutExchange`, `QueuedWorkspaces`, `ReadMemo`, `SaveMemo`. Upstream's
+Packages `internal/postgres` and `internal/sqlite` each export `Store` with `QueuedWorkspaces`, `Close` and
+`Workspace(id)`, which checks the id (`tree.ErrSchema`, the text of `tree.CheckIDs`) and returns the
+workspace's handle. Both handles implement `store.Workspace`: `PutMessage` (this product owns messages; upstream
+read the host app's table), `ReadSnapshot`, `TreeVersion`, `ReadSources`, `ApplyOps`, `SetEmbeddings`,
+`ReadVectors`, `DenseSearch`, `Enqueue`, `EnqueueBackfill`, `ClaimNext`, `Finish`, `Fail`, `Release`,
+`RequeueParked`, `QueueStatus`, `Forget`, and for the service (docs/SERVICE.md) `PutExchange`, `ReadMemo`,
+`SaveMemo`, `RecordTurn`, `CompleteTurn`. Upstream's
 `DomainError` codes are sentinels in `store` (`ErrStaleRevision`, `ErrInvalidSource`, `ErrInvalidEvidence`,
 `ErrInvalidOperation` wrapping the `*tree.Error`, `ErrStaleClaim`); zod failures stay `tree.ErrSchema`. A call cut
 short by its context returns an error satisfying `errors.Is(err, ctx.Err())`.
@@ -250,7 +256,7 @@ Schema mapping (`internal/postgres/schema.sql` is migration 064 with `IF NOT EXI
 | `pg_advisory_xact_lock(hashtextextended(ws:knowledge-tree))`, `…:knowledge-queue` | same | `BEGIN IMMEDIATE` (database-wide) |
 | `SET LOCAL hnsw.iterative_scan=relaxed_order; hnsw.ef_search=100` | same | exact scan in Go (`store.CosineDistance`, clamped like pgvector) |
 
-Tests: `internal/storetest.Run(t, open)` is the contract suite; `postgres` runs it against a throwaway cluster
+Tests: `internal/store/storetest.Run(t, open)` is the contract suite; `postgres` runs it against a throwaway cluster
 (`initdb` into a temp dir, free port, one database per subtest cloned from a template) or `TOPICTREE_PG_DSN`, and skips
 with a message if neither is available; `sqlite` runs it on a temp file. pgvector for Homebrew `postgresql@17`:
 the `pgvector` bottle only ships for `@18/@19`, so build v1.0.0 from source with

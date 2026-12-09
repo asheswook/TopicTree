@@ -123,7 +123,7 @@ Service examples (not installed): `deploy/dev.topictree.serve.plist` (launchd) a
 - `cmd/topictree`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
 - `internal/server`: routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, and the recall busy counter. Handlers call the store and the workers directly; there is no service layer.
 - `internal/worker`: `Supervisor` (per-workspace drains, `Wake`, memo through the store) next to `Worker`.
-- Stores (both, same contract in `internal/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
+- Stores (both, same contract in `internal/store/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
 
 ## Behaviour carried over from upstream
 

@@ -47,7 +47,7 @@ func (j blockingJudge) Judge(ctx context.Context, _ tree.ClefRequest) (tree.Clef
 type fixture struct {
 	path    string
 	srv     *Server
-	store   *sqlite.Store
+	store   *sqlite.Workspace
 	h       http.Handler
 	workers *worker.Supervisor
 }
@@ -62,13 +62,24 @@ func newFixtureJudge(t *testing.T, judge interface {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	srv := &Server{Store: st, Token: token, MaxBody: 4096, Growth: true}
-	sup := &worker.Supervisor{Store: st, New: func(string) *worker.Worker {
-		return &worker.Worker{Store: st, Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judge, Busy: srv.Busy,
+	open := func(id string) (store.Workspace, error) {
+		w, err := st.Workspace(id)
+		if err != nil {
+			return nil, err
+		}
+		return w, nil
+	}
+	w, err := st.Workspace(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := &Server{Open: open, Token: token, MaxBody: 4096, Growth: true}
+	sup := &worker.Supervisor{Open: open, Queued: st.QueuedWorkspaces, New: func(string) *worker.Worker {
+		return &worker.Worker{Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judge, Busy: srv.Busy,
 			Model: scriptFor(user1)}
 	}}
 	srv.Workers = sup
-	return &fixture{path: path, srv: srv, store: st, h: srv.Handler(), workers: sup}
+	return &fixture{path: path, srv: srv, store: w, h: srv.Handler(), workers: sup}
 }
 
 // scriptFor is a growth model that files the exchange of user under a new
@@ -78,6 +89,16 @@ func scriptFor(user string) *scripted.Model {
 		"tree_attach:" + user:  {`{"action":"create","owner_id":null,"parent_id":null,"title":"Kafka 클러스터","kind":"topic","aliases":[],"entities":[],"mentions":[],"rationale":""}`},
 		"tree_summary_patch:*": {`{"remove_fact_indexes":[],"facts":[],"add_aliases":[],"rationale":""}`},
 	}}
+}
+
+// worker returns the workspace's worker.
+func (f *fixture) worker(t *testing.T) *worker.Worker {
+	t.Helper()
+	w, err := f.workers.Worker(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 // do sends a request with the token and returns the response.
@@ -185,7 +206,7 @@ func TestExchangeGrowRecallForget(t *testing.T) {
 	if w := f.do(ctx, "POST", ws+"/exchanges", exchangeBody(user1, "again")); w.Code != http.StatusOK {
 		t.Errorf("retried exchange = %d %s, want 200", w.Code, w.Body)
 	}
-	if wait := f.workers.Worker(workspace).Step(ctx); wait != 0 {
+	if wait := f.worker(t).Step(ctx); wait != 0 {
 		t.Fatalf("Step = %v, want growth", wait)
 	}
 
@@ -228,11 +249,11 @@ func TestRequeue(t *testing.T) {
 	ctx := t.Context()
 	f.do(ctx, "POST", ws+"/exchanges", exchangeBody(user1, "보고서 초안"))
 	for range tree.QueueMaxAttempts {
-		item, ok, err := f.store.ClaimNext(ctx, workspace)
+		item, ok, err := f.store.ClaimNext(ctx)
 		if err != nil || !ok {
 			t.Fatalf("ClaimNext = %v, %v", ok, err)
 		}
-		if _, err := f.store.Fail(ctx, workspace, item.UserMessageID, item.ClaimID, "x"); err != nil {
+		if _, err := f.store.Fail(ctx, item.UserMessageID, item.ClaimID, "x"); err != nil {
 			t.Fatal(err)
 		}
 		f.makeDue(t)
@@ -260,7 +281,7 @@ func TestRecallCancelledAndBusy(t *testing.T) {
 	f := newFixtureJudge(t, judge)
 	ctx := t.Context()
 	f.do(ctx, "POST", ws+"/exchanges", exchangeBody(user1, "Kafka 클러스터 설정을 어떻게 시작할까요?"))
-	f.workers.Worker(workspace).Step(ctx)
+	f.worker(t).Step(ctx)
 	f.do(ctx, "POST", ws+"/exchanges", exchangeBody("00000000-0000-4000-8000-000000001001", "Kafka 토픽은?"))
 
 	reqCtx, cancel := context.WithCancel(ctx)
@@ -273,7 +294,7 @@ func TestRecallCancelledAndBusy(t *testing.T) {
 	if !f.srv.Busy() {
 		t.Error("Busy = false during a recall")
 	}
-	if wait := f.workers.Worker(workspace).Step(ctx); wait != worker.Tick {
+	if wait := f.worker(t).Step(ctx); wait != worker.Tick {
 		t.Errorf("Step during a recall waits %v, want %v (busy)", wait, worker.Tick)
 	}
 	cancel()
@@ -284,7 +305,7 @@ func TestRecallCancelledAndBusy(t *testing.T) {
 	if f.srv.Busy() {
 		t.Error("Busy = true after the recall")
 	}
-	q, err := f.store.QueueStatus(ctx, workspace)
+	q, err := f.store.QueueStatus(ctx)
 	if err != nil || q.Pending != 1 {
 		t.Errorf("queue = %+v, %v; want the second exchange still pending", q, err)
 	}

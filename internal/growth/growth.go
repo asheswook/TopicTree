@@ -27,15 +27,6 @@ import (
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-// Store is the part of the knowledge tree store growth uses.
-// *sqlite.Store and *postgres.Store satisfy it.
-type Store interface {
-	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
-	ReadVectors(ctx context.Context, workspace string, ids []string) ([]store.StoredVector, error)
-	SetEmbeddings(ctx context.Context, workspace string, items []store.NodeVector) (store.EmbedResult, error)
-	ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error)
-}
-
 // Embedder embeds texts (bge-m3): one vector per text, in order.
 // *embed.Client satisfies it.
 type Embedder interface {
@@ -44,15 +35,14 @@ type Embedder interface {
 
 // Input is one growth job.
 type Input struct {
-	Store    Store
-	Embedder Embedder
-	Model    fncall.Model
-	// Workspace is the tree's workspace id.
-	Workspace string
+	// Workspace is the tree's workspace.
+	Workspace store.Workspace
+	Embedder  Embedder
+	Model     fncall.Model
 	// Memo is the rejected-pair and split/parent memo; Grow updates it in
 	// place and the caller persists it.
 	Memo map[string]int
-	// Snapshot is the current tree, as read from Store.
+	// Snapshot is the current tree, as read from Workspace.
 	Snapshot tree.Snapshot
 	// UserMessageID and Sequence identify the exchange to grow.
 	UserMessageID string
@@ -177,7 +167,7 @@ func (c *run) grow(ctx context.Context) (Result, error) {
 	}
 	userText := c.userText()
 	// Load stored node vectors once; missing or stale ones are refreshed lazily.
-	stored, err := c.in.Store.ReadVectors(ctx, c.in.Workspace, nil)
+	stored, err := c.in.Workspace.ReadVectors(ctx, nil)
 	if err != nil {
 		return Result{}, err
 	}
@@ -306,7 +296,7 @@ func (c *run) loadSources(ctx context.Context, ids []string) error {
 		}
 	}
 	for i := 0; i < len(missing); i += 64 {
-		r, err := c.in.Store.ReadSources(ctx, c.in.Workspace, missing[i:min(i+64, len(missing))])
+		r, err := c.in.Workspace.ReadSources(ctx, missing[i:min(i+64, len(missing))])
 		if err != nil {
 			return err
 		}
@@ -413,7 +403,7 @@ func (c *run) refreshVecs(ctx context.Context) error {
 		}
 		// upstream: client.embed(...).catch(() => undefined); a vector that
 		// is not stored is embedded again by the next refresh.
-		_, _ = c.in.Store.SetEmbeddings(ctx, c.in.Workspace, items)
+		_, _ = c.in.Workspace.SetEmbeddings(ctx, items)
 		for _, b := range batch {
 			if n := tree.ByID(*c.s, b.NodeID); n != nil {
 				n.EmbeddedSHA256 = new(b.SHA256)
@@ -603,7 +593,7 @@ func (c *run) commit(ctx context.Context, name string, ops []tree.Op, expectIDs 
 			expected[id] = n.Revision
 		}
 	}
-	if _, err := c.in.Store.ApplyOps(ctx, c.in.Workspace, tree.ApplyRequest{UserMessageID: c.user, Ops: ops, Expected: expected}); err != nil {
+	if _, err := c.in.Workspace.ApplyOps(ctx, tree.ApplyRequest{UserMessageID: c.user, Ops: ops, Expected: expected}); err != nil {
 		return false, err
 	}
 	*c.s = applied.State

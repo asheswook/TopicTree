@@ -1,6 +1,6 @@
-// Package storetest is the contract suite that every knowledge tree store
-// (packages postgres and sqlite) must pass. Each store's tests call Run with
-// a function that opens an empty store.
+// Package storetest is the contract suite that every store.Workspace
+// implementation (packages postgres and sqlite) must pass. Each store's tests
+// call Run with a function that opens an empty store.
 //
 // The suite checks store behaviour against the pure tree package: after any
 // batch, ReadSnapshot must equal tree.ApplyOps on the previous snapshot,
@@ -11,6 +11,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -19,35 +20,6 @@ import (
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
-
-// Store is the method set the suite exercises.
-//
-//nolint:interfacebloat // the contract under test is the whole store method set
-type Store interface {
-	PutMessage(ctx context.Context, workspace string, m store.Message) error
-	ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error)
-	TreeVersion(ctx context.Context, workspace string) (string, error)
-	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
-	ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error)
-	SetEmbeddings(ctx context.Context, workspace string, items []store.NodeVector) (store.EmbedResult, error)
-	ReadVectors(ctx context.Context, workspace string, ids []string) ([]store.StoredVector, error)
-	DenseSearch(ctx context.Context, workspace string, vector []float64, limit int) ([]tree.SearchHit, error)
-	Enqueue(ctx context.Context, workspace, userMessage string) (store.EnqueueResult, error)
-	EnqueueBackfill(ctx context.Context, workspace string) (int, error)
-	ClaimNext(ctx context.Context, workspace string) (store.QueueItem, bool, error)
-	Finish(ctx context.Context, workspace, userMessage, claim string) error
-	Fail(ctx context.Context, workspace, userMessage, claim, message string) (store.FailResult, error)
-	Release(ctx context.Context, workspace, userMessage, claim string) error
-	RequeueParked(ctx context.Context, workspace string) (int, error)
-	QueueStatus(ctx context.Context, workspace string) (store.QueueStatus, error)
-	Forget(ctx context.Context, workspace string, ids []string) (store.ForgetResult, error)
-	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (store.StoredExchange, error)
-	QueuedWorkspaces(ctx context.Context) ([]string, error)
-	ReadMemo(ctx context.Context, workspace string) (map[string]int, error)
-	SaveMemo(ctx context.Context, workspace string, memo map[string]int) error
-	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (store.PendingTurn, error)
-	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (store.CompletedTurn, error)
-}
 
 // OpRow is one knowledge_ops row.
 type OpRow struct {
@@ -59,7 +31,11 @@ type OpRow struct {
 // Backend is an open, empty store plus the raw database access the suite
 // needs to observe and age rows. The store is closed by the test's cleanup.
 type Backend struct {
-	Store Store
+	// Open returns the store's handle of workspace id (Store.Workspace); it
+	// must return a nil interface, not a nil handle, on failure.
+	Open func(id string) (store.Workspace, error)
+	// Queued is the store's QueuedWorkspaces.
+	Queued func(ctx context.Context) ([]string, error)
 	// Rewind makes d pass for the workspace's queue rows and agent turns: it
 	// moves retry_at, claimed_until and the turns' created_at back by d.
 	Rewind func(ctx context.Context, workspace string, d time.Duration) error
@@ -78,6 +54,7 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		name string
 		fn   func(t *testing.T, b Backend)
 	}{
+		{"Workspace", testWorkspace},
 		{"ReadSources", testReadSources},
 		{"ApplySuccess", testApplySuccess},
 		{"ApplyRejections", testApplyRejections},
@@ -91,7 +68,6 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 		{"DenseSearch", testDenseSearch},
 		{"QueueOrder", testQueueOrder},
 		{"QueueRetry", testQueueRetry},
-		{"QueueAllWorkspaces", testQueueAllWorkspaces},
 		{"Forget", testForget},
 		{"ConcurrentApply", testConcurrentApply},
 		{"ConcurrentExpected", testConcurrentExpected},
@@ -107,6 +83,26 @@ func Run(t *testing.T, open func(t *testing.T) Backend) {
 			t.Parallel()
 			tt.fn(t, open(t))
 		})
+	}
+}
+
+// testWorkspace checks the handle constructor: a bad id fails up front with
+// tree.CheckIDs's error, and two handles of one id see the same rows.
+func testWorkspace(t *testing.T, b Backend) {
+	for _, id := range []string{"nope", "", "00000000-0000-4000-8000-00000000000g"} {
+		w, err := b.Open(id)
+		if want := tree.CheckIDs(id); !errors.Is(err, tree.ErrSchema) || err.Error() != want.Error() || w != nil {
+			t.Errorf("Workspace(%q) = %v, %v; want nil, %v", id, w, err, want)
+		}
+	}
+	f := newFixture(t, b)
+	u := f.user("seen through a second handle")
+	again, err := b.Open(f.ws)
+	if err != nil {
+		t.Fatalf("Workspace(%s) again: %v", f.ws, err)
+	}
+	if src, err := again.ReadSources(f.ctx(), []string{u}); err != nil || len(src) != 1 || !src[0].Allowed {
+		t.Errorf("ReadSources through a second handle = %+v, %v", src, err)
 	}
 }
 

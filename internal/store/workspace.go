@@ -1,0 +1,54 @@
+package store
+
+import (
+	"context"
+
+	"github.com/asheswook/topictree/internal/tree"
+)
+
+// Workspace is one workspace of a knowledge tree store: the handle returned
+// by (*sqlite.Store).Workspace and (*postgres.Store).Workspace, which differ
+// in locking, time arithmetic, vector encoding and queue SQL. Every method
+// reads or writes only that workspace. Package storetest is the contract
+// both implementations pass.
+//
+// Domain failures are this package's sentinels; ids and vectors that
+// upstream's request schemas would reject fail with tree.ErrSchema. When ctx
+// ends, the error satisfies errors.Is(err, ctx.Err()).
+//
+//nolint:interfacebloat // the one shared interface of two real backends
+type Workspace interface {
+	// The tree.
+	ReadSnapshot(ctx context.Context) (tree.Snapshot, error)
+	TreeVersion(ctx context.Context) (string, error)
+	ApplyOps(ctx context.Context, req tree.ApplyRequest) (tree.ApplyResult, error)
+	Forget(ctx context.Context, ids []string) (ForgetResult, error)
+
+	// Messages and exchanges.
+	PutMessage(ctx context.Context, m Message) error
+	PutExchange(ctx context.Context, x tree.NewExchange) (StoredExchange, error)
+	ReadSources(ctx context.Context, ids []string) ([]tree.ExchangeSource, error)
+
+	// Agent turns.
+	RecordTurn(ctx context.Context, t tree.AgentTurn) (PendingTurn, error)
+	CompleteTurn(ctx context.Context, agent, session, key, reply string) (CompletedTurn, error)
+
+	// The growth queue.
+	Enqueue(ctx context.Context, userMessage string) (EnqueueResult, error)
+	EnqueueBackfill(ctx context.Context) (int, error)
+	ClaimNext(ctx context.Context) (QueueItem, bool, error)
+	Finish(ctx context.Context, userMessage, claim string) error
+	Fail(ctx context.Context, userMessage, claim, message string) (FailResult, error)
+	Release(ctx context.Context, userMessage, claim string) error
+	RequeueParked(ctx context.Context) (int, error)
+	QueueStatus(ctx context.Context) (QueueStatus, error)
+
+	// Node embeddings.
+	SetEmbeddings(ctx context.Context, items []NodeVector) (EmbedResult, error)
+	ReadVectors(ctx context.Context, ids []string) ([]StoredVector, error)
+	DenseSearch(ctx context.Context, vector []float64, limit int) ([]tree.SearchHit, error)
+
+	// The growth memo.
+	ReadMemo(ctx context.Context) (map[string]int, error)
+	SaveMemo(ctx context.Context, memo map[string]int) error
+}

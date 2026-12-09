@@ -25,25 +25,12 @@ import (
 // DefaultMaxBody is the request body limit when Server.MaxBody is 0.
 const DefaultMaxBody = 1 << 20
 
-// Store is the part of the knowledge tree store the handlers use.
-// *sqlite.Store and *postgres.Store satisfy it.
-//
-//nolint:interfacebloat // the handlers' whole store method set; both stores implement all of it
-type Store interface {
-	PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (store.StoredExchange, error)
-	RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (store.PendingTurn, error)
-	CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (store.CompletedTurn, error)
-	ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error)
-	Forget(ctx context.Context, workspace string, ids []string) (store.ForgetResult, error)
-	QueueStatus(ctx context.Context, workspace string) (store.QueueStatus, error)
-	RequeueParked(ctx context.Context, workspace string) (int, error)
-	ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error)
-}
-
 // Server serves the API. Set the fields, then use Handler. It is safe for
 // concurrent use.
 type Server struct {
-	Store Store
+	// Open returns the store's handle of a workspace. It must return a nil
+	// interface (not a nil handle) with its error.
+	Open func(id string) (store.Workspace, error)
 	// Workers serves recall (each workspace's Worker) and is woken after an
 	// exchange is stored.
 	Workers *worker.Supervisor
@@ -99,12 +86,13 @@ func (s *Server) Handler() http.Handler {
 	return mux
 }
 
-// handler serves one route for a validated workspace id. It writes the
-// response itself on success and returns an error otherwise.
-type handler func(w http.ResponseWriter, r *http.Request, workspace string) error
+// handler serves one route for a workspace: its lowercase id and its store
+// handle. It writes the response itself on success and returns an error
+// otherwise.
+type handler func(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error
 
-// wrap adds authentication, the body limit, workspace validation and the
-// error mapping.
+// wrap adds authentication, the body limit, opening the workspace (a bad id
+// is tree.ErrSchema) and the error mapping.
 func (s *Server) wrap(h handler) http.Handler {
 	want := []byte("Bearer " + s.Token)
 	limit := s.MaxBody
@@ -119,9 +107,9 @@ func (s *Server) wrap(h handler) http.Handler {
 		}
 		r.Body = http.MaxBytesReader(w, r.Body, limit)
 		workspace := strings.ToLower(r.PathValue("ws"))
-		err := tree.CheckIDs(workspace)
+		ws, err := s.Open(workspace)
 		if err == nil {
-			err = h(w, r, workspace)
+			err = h(w, r, workspace, ws)
 		}
 		if err != nil {
 			s.fail(w, r, err)
@@ -210,7 +198,7 @@ type recallResponse struct {
 	Timing *retrieval.Timing `json:"timing,omitempty"`
 }
 
-func (s *Server) recall(w http.ResponseWriter, r *http.Request, workspace string) error {
+func (s *Server) recall(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
 	var req recallRequest
 	if err := decode(r, &req); err != nil {
 		return err
@@ -240,7 +228,11 @@ func (s *Server) reference(ctx context.Context, workspace, query, messageID stri
 	}
 	s.recalls.Add(1)
 	defer s.recalls.Add(-1)
-	res, err := s.Workers.Worker(workspace).Reference(ctx, query, messageID, maxBytes)
+	worker, err := s.Workers.Worker(workspace)
+	if err != nil {
+		return recallResponse{}, err
+	}
+	res, err := worker.Reference(ctx, query, messageID, maxBytes)
 	if err != nil {
 		return recallResponse{}, err
 	}
@@ -276,7 +268,7 @@ type exchangeResponse struct {
 	Created             bool     `json:"created"`
 }
 
-func (s *Server) exchanges(w http.ResponseWriter, r *http.Request, workspace string) error {
+func (s *Server) exchanges(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
 	var req exchangeRequest
 	if err := decode(r, &req); err != nil {
 		return err
@@ -288,7 +280,7 @@ func (s *Server) exchanges(w http.ResponseWriter, r *http.Request, workspace str
 	for _, a := range req.Assistant {
 		x.Assistant = append(x.Assistant, tree.ExchangeText(a))
 	}
-	stored, err := s.Store.PutExchange(r.Context(), workspace, x)
+	stored, err := ws.PutExchange(r.Context(), x)
 	if err != nil {
 		return err
 	}
@@ -331,7 +323,7 @@ type turnResponse struct {
 
 // turns records an agent's prompt as a pending turn and answers with the
 // recall for it (the adapters' inject call).
-func (s *Server) turns(w http.ResponseWriter, r *http.Request, workspace string) error {
+func (s *Server) turns(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
 	var req turnRequest
 	if err := decode(r, &req); err != nil {
 		return err
@@ -339,7 +331,7 @@ func (s *Server) turns(w http.ResponseWriter, r *http.Request, workspace string)
 	if req.MaxBytes < 0 {
 		return badRequest("max_bytes is negative")
 	}
-	pending, err := s.Store.RecordTurn(r.Context(), workspace, tree.AgentTurn{Agent: req.Agent, SessionID: req.SessionID, Key: req.TurnKey, Prompt: req.Prompt})
+	pending, err := ws.RecordTurn(r.Context(), tree.AgentTurn{Agent: req.Agent, SessionID: req.SessionID, Key: req.TurnKey, Prompt: req.Prompt})
 	if err != nil {
 		return err
 	}
@@ -363,12 +355,12 @@ type replyResponse struct {
 // reply completes a recorded turn with the assistant's reply (the adapters'
 // record call). It is idempotent; see store.ReplyOutcome for what a repeated
 // reply does.
-func (s *Server) reply(w http.ResponseWriter, r *http.Request, workspace string) error {
+func (s *Server) reply(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
 	var req replyRequest
 	if err := decode(r, &req); err != nil {
 		return err
 	}
-	done, err := s.Store.CompleteTurn(r.Context(), workspace, r.PathValue("agent"), r.PathValue("session"), r.PathValue("turn"), req.Text)
+	done, err := ws.CompleteTurn(r.Context(), r.PathValue("agent"), r.PathValue("session"), r.PathValue("turn"), req.Text)
 	if err != nil {
 		return err
 	}
@@ -389,7 +381,7 @@ type forgetRequest struct {
 	UserMessageIDs []string `json:"user_message_ids"`
 }
 
-func (s *Server) forget(w http.ResponseWriter, r *http.Request, workspace string) error {
+func (s *Server) forget(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
 	var req forgetRequest
 	if err := decode(r, &req); err != nil {
 		return err
@@ -398,12 +390,16 @@ func (s *Server) forget(w http.ResponseWriter, r *http.Request, workspace string
 	for i, id := range req.UserMessageIDs {
 		ids[i] = strings.ToLower(id)
 	}
-	res, err := s.Store.Forget(r.Context(), workspace, ids)
+	res, err := ws.Forget(r.Context(), ids)
 	if err != nil {
 		return err
 	}
 	// Recall must not serve the forgotten exchanges from the cache.
-	s.Workers.Worker(workspace).Cache.Invalidate()
+	worker, err := s.Workers.Worker(workspace)
+	if err != nil {
+		return err
+	}
+	worker.Cache.Invalidate()
 	s.write(w, http.StatusOK, res)
 	return nil
 }
@@ -418,12 +414,12 @@ type statusResponse struct {
 	Growth bool `json:"growth"`
 }
 
-func (s *Server) status(w http.ResponseWriter, r *http.Request, workspace string) error {
-	q, err := s.Store.QueueStatus(r.Context(), workspace)
+func (s *Server) status(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
+	q, err := ws.QueueStatus(r.Context())
 	if err != nil {
 		return err
 	}
-	snap, err := s.Store.ReadSnapshot(r.Context(), workspace)
+	snap, err := ws.ReadSnapshot(r.Context())
 	if err != nil {
 		return err
 	}
@@ -431,8 +427,8 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request, workspace string
 	return nil
 }
 
-func (s *Server) requeue(w http.ResponseWriter, r *http.Request, workspace string) error {
-	n, err := s.Store.RequeueParked(r.Context(), workspace)
+func (s *Server) requeue(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
+	n, err := ws.RequeueParked(r.Context())
 	if err != nil {
 		return err
 	}
@@ -459,8 +455,8 @@ type nodeSummary struct {
 	Owners   int             `json:"owners"`
 }
 
-func (s *Server) nodes(w http.ResponseWriter, r *http.Request, workspace string) error {
-	snap, err := s.Store.ReadSnapshot(r.Context(), workspace)
+func (s *Server) nodes(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
+	snap, err := ws.ReadSnapshot(r.Context())
 	if err != nil {
 		return err
 	}
@@ -484,12 +480,12 @@ type nodeResponse struct {
 // maxNodeSources bounds the exchanges a node view returns: the most recent.
 const maxNodeSources = 20
 
-func (s *Server) node(w http.ResponseWriter, r *http.Request, workspace string) error {
+func (s *Server) node(w http.ResponseWriter, r *http.Request, workspace string, ws store.Workspace) error {
 	id := strings.ToLower(r.PathValue("id"))
 	if err := tree.CheckIDs(id); err != nil {
 		return err
 	}
-	snap, err := s.Store.ReadSnapshot(r.Context(), workspace)
+	snap, err := ws.ReadSnapshot(r.Context())
 	if err != nil {
 		return err
 	}
@@ -508,7 +504,7 @@ func (s *Server) node(w http.ResponseWriter, r *http.Request, workspace string) 
 	}
 	if r.URL.Query().Get("sources") == "true" && len(n.Owners) > 0 {
 		owners := n.Owners[max(0, len(n.Owners)-maxNodeSources):]
-		src, err := s.Store.ReadSources(r.Context(), workspace, owners)
+		src, err := ws.ReadSources(r.Context(), owners)
 		if err != nil {
 			return err
 		}

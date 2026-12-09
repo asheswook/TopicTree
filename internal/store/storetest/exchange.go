@@ -18,7 +18,7 @@ func (f *fixture) exchange(x tree.NewExchange) store.StoredExchange {
 	if x.ConversationID == "" {
 		x.ConversationID = f.conv
 	}
-	got, err := f.s.PutExchange(f.ctx(), f.ws, x)
+	got, err := f.s.PutExchange(f.ctx(), x)
 	if err != nil {
 		f.t.Fatalf("PutExchange: %v", err)
 	}
@@ -27,7 +27,7 @@ func (f *fixture) exchange(x tree.NewExchange) store.StoredExchange {
 
 func testPutExchange(t *testing.T, b Backend) {
 	f := newFixture(t, b)
-	if ws, err := f.s.QueuedWorkspaces(f.ctx()); err != nil || slices.Contains(ws, f.ws) {
+	if ws, err := f.b.Queued(f.ctx()); err != nil || slices.Contains(ws, f.ws) {
 		t.Fatalf("QueuedWorkspaces before = %v, %v; want no %s", ws, err, f.ws)
 	}
 	// The first exchange creates the workspace and starts at sequence 1;
@@ -55,7 +55,7 @@ func testPutExchange(t *testing.T, b Backend) {
 
 	// Sources: the first exchange is retained with both answers, the second
 	// is not retained.
-	src, err := f.s.ReadSources(f.ctx(), f.ws, []string{first.UserMessageID, want.UserMessageID})
+	src, err := f.s.ReadSources(f.ctx(), []string{first.UserMessageID, want.UserMessageID})
 	if err != nil {
 		t.Fatalf("ReadSources: %v", err)
 	}
@@ -68,7 +68,7 @@ func testPutExchange(t *testing.T, b Backend) {
 
 	// Both user messages are queued in order.
 	f.status(store.QueueStatus{Pending: 2})
-	if ws, err := f.s.QueuedWorkspaces(f.ctx()); err != nil || !slices.Contains(ws, f.ws) {
+	if ws, err := f.b.Queued(f.ctx()); err != nil || !slices.Contains(ws, f.ws) {
 		t.Errorf("QueuedWorkspaces = %v, %v; want %s", ws, err, f.ws)
 	}
 	item := f.mustClaim(first.UserMessageID)
@@ -93,12 +93,9 @@ func testPutExchange(t *testing.T, b Backend) {
 		if x.ConversationID == "" {
 			x.ConversationID = f.conv
 		}
-		if _, err := f.s.PutExchange(f.ctx(), f.ws, x); !errors.Is(err, c.target) {
+		if _, err := f.s.PutExchange(f.ctx(), x); !errors.Is(err, c.target) {
 			t.Errorf("PutExchange(%s) error = %v, want %v", c.name, err, c.target)
 		}
-	}
-	if _, err := f.s.PutExchange(f.ctx(), "nope", tree.NewExchange{ConversationID: f.conv, User: tree.ExchangeText{Text: "x"}}); !errors.Is(err, tree.ErrSchema) {
-		t.Errorf("PutExchange(bad workspace) error = %v, want ErrSchema", err)
 	}
 	f.status(store.QueueStatus{Pending: 1, Claimed: 1})
 	if next := f.exchange(tree.NewExchange{User: tree.ExchangeText{Text: "세 번째"}}); next.Sequence != 6 {
@@ -118,7 +115,7 @@ func testConcurrentExchanges(t *testing.T, b Backend) {
 		conv := tree.NewUUID()
 		wg.Go(func() {
 			for range each {
-				x, err := f.s.PutExchange(f.ctx(), f.ws, tree.NewExchange{ConversationID: conv, User: tree.ExchangeText{Text: "q"}, Assistant: []tree.ExchangeText{{Text: "a"}}, RetentionAllowed: true})
+				x, err := f.s.PutExchange(f.ctx(), tree.NewExchange{ConversationID: conv, User: tree.ExchangeText{Text: "q"}, Assistant: []tree.ExchangeText{{Text: "a"}}, RetentionAllowed: true})
 				if err != nil {
 					errs[w] = err
 					return
@@ -155,23 +152,20 @@ func testConcurrentExchanges(t *testing.T, b Backend) {
 
 func testMemo(t *testing.T, b Backend) {
 	f := newFixture(t, b)
-	memo, err := f.s.ReadMemo(f.ctx(), f.ws)
+	memo, err := f.s.ReadMemo(f.ctx())
 	if err != nil || memo == nil || len(memo) != 0 {
 		t.Fatalf("ReadMemo(new) = %v, %v; want an empty map", memo, err)
 	}
 	for _, m := range []map[string]int{{"merge:a|b": 3, "split:x": 6}, {"parent:y": 1}} {
-		if err := f.s.SaveMemo(f.ctx(), f.ws, m); err != nil {
+		if err := f.s.SaveMemo(f.ctx(), m); err != nil {
 			t.Fatalf("SaveMemo: %v", err)
 		}
-		got, err := f.s.ReadMemo(f.ctx(), f.ws)
+		got, err := f.s.ReadMemo(f.ctx())
 		if err != nil {
 			t.Fatalf("ReadMemo: %v", err)
 		}
 		if diff := cmp.Diff(m, got); diff != "" {
 			t.Errorf("ReadMemo mismatch (-want +got):\n%s", diff)
 		}
-	}
-	if _, err := f.s.ReadMemo(f.ctx(), "nope"); !errors.Is(err, tree.ErrSchema) {
-		t.Errorf("ReadMemo(bad workspace) error = %v, want ErrSchema", err)
 	}
 }

@@ -80,12 +80,16 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 		t.Fatalf("sqlite.Open: %v", err)
 	}
 	defer s.Close()
+	ws, err := s.Workspace(g.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, m := range g.Messages {
 		msg := store.Message{ID: m.ID, ConversationID: g.Conversation, Role: m.Role, Sequence: m.Sequence, Content: m.Text, RetentionAllowed: true}
 		if m.Role == tree.RoleAssistant {
 			msg.ResponseTo = new(m.Exchange)
 		}
-		if err := s.PutMessage(ctx, g.Workspace, msg); err != nil {
+		if err := ws.PutMessage(ctx, msg); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -94,12 +98,12 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 	}
 	model, newID, memo := &scripted.Model{Script: g.Script}, scripted.IDs(), map[string]int{}
 	for _, step := range g.Steps {
-		snap, err := s.ReadSnapshot(ctx, g.Workspace)
+		snap, err := ws.ReadSnapshot(ctx)
 		if err != nil {
 			t.Fatal(err)
 		}
 		if _, err := growth.Grow(ctx, growth.Input{
-			Store: s, Embedder: scripted.Embedder{Vocab: g.Vocab}, Model: model, Workspace: g.Workspace,
+			Workspace: ws, Embedder: scripted.Embedder{Vocab: g.Vocab}, Model: model,
 			Memo: memo, Snapshot: snap, UserMessageID: step.UserMessageID, Sequence: step.Sequence, NewID: newID,
 		}); err != nil {
 			t.Fatalf("grow %s: %v", step.UserMessageID, err)
@@ -108,8 +112,8 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 	return path
 }
 
-// openCopy opens a private copy of the database file at path.
-func openCopy(t *testing.T, path string) *sqlite.Store {
+// openCopy opens workspace ws of a private copy of the database file at path.
+func openCopy(t *testing.T, path, ws string) *sqlite.Workspace {
 	t.Helper()
 	data, err := os.ReadFile(path)
 	if err != nil {
@@ -124,7 +128,11 @@ func openCopy(t *testing.T, path string) *sqlite.Store {
 		t.Fatalf("sqlite.Open: %v", err)
 	}
 	t.Cleanup(func() { s.Close() })
-	return s
+	w, err := s.Workspace(ws)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return w
 }
 
 // judge answers with a fixed raw Clef answer and records the request.
@@ -170,14 +178,14 @@ func TestScenario(t *testing.T) {
 			if c.Empty {
 				path = empty
 			}
-			store := openCopy(t, path)
+			store := openCopy(t, path, g.Workspace)
 			j := &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}
 			if c.Judge.Error != "" {
 				j.err = errors.New(c.Judge.Error)
 			}
 			var model *scripted.Model
 			in := retrieval.Input{
-				Store: store, Embedder: scripted.Embedder{Vocab: g.Vocab}, Judge: j, Workspace: g.Workspace,
+				Workspace: store, Embedder: scripted.Embedder{Vocab: g.Vocab}, Judge: j,
 				Query: c.Query, MessageID: "00000000-0000-4000-8000-000000007777", MaxBytes: c.MaxBytes,
 			}
 			switch c.Aux {
@@ -293,7 +301,7 @@ func TestJudgeConfidence(t *testing.T) {
 	for _, tt := range tests {
 		c := sc.Cases[byName[tt.name]]
 		in := retrieval.Input{
-			Store: openCopy(t, grown), Embedder: scripted.Embedder{Vocab: g.Vocab}, Workspace: g.Workspace, Query: c.Query,
+			Workspace: openCopy(t, grown, g.Workspace), Embedder: scripted.Embedder{Vocab: g.Vocab}, Query: c.Query,
 			Judge: &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}, JudgeConfidence: tt.gate,
 		}
 		var r *retrieval.Result

@@ -52,32 +52,37 @@ type Message struct {
 
 // recorder records the apply requests growth sends to the store.
 type recorder struct {
-	*sqlite.Store
+	*sqlite.Workspace
 	mu      sync.Mutex
 	applies []tree.ApplyRequest
 }
 
-func (r *recorder) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error) {
+func (r *recorder) ApplyOps(ctx context.Context, req tree.ApplyRequest) (tree.ApplyResult, error) {
 	r.mu.Lock()
 	r.applies = append(r.applies, req)
 	r.mu.Unlock()
-	return r.Store.ApplyOps(ctx, workspace, req)
+	return r.Workspace.ApplyOps(ctx, req)
 }
 
-// openStore opens a SQLite store holding the scenario's messages.
-func openStore(t *testing.T, sc Scenario) *sqlite.Store {
+// openStore opens the scenario's workspace in a SQLite store holding its
+// messages.
+func openStore(t *testing.T, sc Scenario) *sqlite.Workspace {
 	t.Helper()
-	s, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "tree.db"))
+	db, err := sqlite.Open(t.Context(), filepath.Join(t.TempDir(), "tree.db"))
 	if err != nil {
 		t.Fatalf("sqlite.Open: %v", err)
 	}
-	t.Cleanup(func() { s.Close() })
+	t.Cleanup(func() { db.Close() })
+	s, err := db.Workspace(sc.Workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
 	for _, m := range sc.Messages {
 		msg := store.Message{ID: m.ID, ConversationID: sc.Conversation, Role: m.Role, Sequence: m.Sequence, Content: m.Text, RetentionAllowed: true}
 		if m.Role == tree.RoleAssistant {
 			msg.ResponseTo = new(m.Exchange)
 		}
-		if err := s.PutMessage(t.Context(), sc.Workspace, msg); err != nil {
+		if err := s.PutMessage(t.Context(), msg); err != nil {
 			t.Fatalf("PutMessage: %v", err)
 		}
 	}
@@ -107,18 +112,18 @@ func sortRequests(rs []scripted.Request) []scripted.Request {
 func TestScenario(t *testing.T) {
 	var sc Scenario
 	golden.Load(t, "growth.json", &sc)
-	store := &recorder{Store: openStore(t, sc)}
+	store := &recorder{Workspace: openStore(t, sc)}
 	model := &scripted.Model{Script: sc.Script}
 	newID := scripted.IDs()
 	memo := map[string]int{}
 	for i, step := range sc.Steps {
-		snapshot, err := store.ReadSnapshot(t.Context(), sc.Workspace)
+		snapshot, err := store.ReadSnapshot(t.Context())
 		if err != nil {
 			t.Fatalf("step %d: ReadSnapshot: %v", i, err)
 		}
 		store.applies = nil
 		r, err := growth.Grow(t.Context(), growth.Input{
-			Store: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: model, Workspace: sc.Workspace,
+			Workspace: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: model,
 			Memo: memo, Snapshot: snapshot, UserMessageID: step.UserMessageID, Sequence: step.Sequence, NewID: newID,
 		})
 		if err != nil {
@@ -150,7 +155,7 @@ func TestScenario(t *testing.T) {
 			}
 		}
 		// The tree growth keeps locally equals what the store holds.
-		stored, err := store.ReadSnapshot(t.Context(), sc.Workspace)
+		stored, err := store.ReadSnapshot(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -161,7 +166,7 @@ func TestScenario(t *testing.T) {
 		}
 	}
 	golden.Check(t, "memo", memo, sc.Memo)
-	final, err := store.ReadSnapshot(t.Context(), sc.Workspace)
+	final, err := store.ReadSnapshot(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,7 +194,7 @@ func TestAlreadyAndExcluded(t *testing.T) {
 	golden.Load(t, "growth.json", &sc)
 	store := openStore(t, sc)
 	ctx := t.Context()
-	in := growth.Input{Store: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: &scripted.Model{Script: sc.Script}, Workspace: sc.Workspace, NewID: scripted.IDs()}
+	in := growth.Input{Workspace: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: &scripted.Model{Script: sc.Script}, NewID: scripted.IDs()}
 
 	// An unknown exchange is excluded.
 	in.Snapshot, in.UserMessageID, in.Sequence = tree.EmptyState(), "00000000-0000-4000-8000-000000009999", 1
@@ -203,7 +208,7 @@ func TestAlreadyAndExcluded(t *testing.T) {
 	if _, err := growth.Grow(ctx, in); err != nil {
 		t.Fatal(err)
 	}
-	in.Snapshot, err = store.ReadSnapshot(ctx, sc.Workspace)
+	in.Snapshot, err = store.ReadSnapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -227,7 +232,7 @@ func TestModelErrorAndCancel(t *testing.T) {
 	step := sc.Steps[0]
 	down := errors.New("provider down")
 	in := growth.Input{
-		Store: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: failingModel{down}, Workspace: sc.Workspace,
+		Workspace: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: failingModel{down},
 		Snapshot: tree.EmptyState(), UserMessageID: step.UserMessageID, Sequence: step.Sequence,
 	}
 	if _, err := growth.Grow(t.Context(), in); !errors.Is(err, down) {
@@ -239,7 +244,7 @@ func TestModelErrorAndCancel(t *testing.T) {
 	if _, err := growth.Grow(ctx, in); !errors.Is(err, context.Canceled) {
 		t.Errorf("Grow with a cancelled context = %v, want context.Canceled", err)
 	}
-	st, err := store.ReadSnapshot(t.Context(), sc.Workspace)
+	st, err := store.ReadSnapshot(t.Context())
 	if err != nil || len(st.Nodes) != 0 {
 		t.Errorf("failed growth changed the tree: %d nodes, %v", len(st.Nodes), err)
 	}

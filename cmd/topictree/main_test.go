@@ -170,7 +170,7 @@ func exchange(user, answer string) map[string]any {
 
 type status struct {
 	Queue store.QueueStatus `json:"queue"`
-	Nodes int              `json:"nodes"`
+	Nodes int               `json:"nodes"`
 }
 
 // waitGrown waits until n exchanges are done; the worker runs on its own.
@@ -289,7 +289,7 @@ func TestServeRecallOnly(t *testing.T) {
 	}
 	in := start(t, m)
 	var st struct {
-		Growth bool             `json:"growth"`
+		Growth bool              `json:"growth"`
 		Queue  store.QueueStatus `json:"queue"`
 	}
 	if code := in.call(t, "POST", base+"/exchanges", exchange("Kafka brokers", "ok"), nil); code != 201 {

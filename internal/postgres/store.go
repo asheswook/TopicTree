@@ -2,8 +2,9 @@
 // upstream store.ts does: the same tables (schema.sql, from migration 064),
 // the same queries, advisory locks and HNSW dense search.
 //
-// Every method takes an explicit workspace id; callers authorize access. A
-// workspace row is created by the first PutMessage for it.
+// Store.Workspace returns the handle that every per-workspace method is on;
+// callers authorize access. A workspace row is created by the first write to
+// it.
 //
 // Domain failures are the store package's sentinels (store.ErrStaleRevision,
 // store.ErrInvalidSource, store.ErrInvalidEvidence, store.ErrInvalidOperation,
@@ -59,6 +60,23 @@ func Open(ctx context.Context, dsn string) (*Store, error) {
 // Close closes the connections. It waits for queries in flight.
 func (s *Store) Close() { s.pool.Close() }
 
+// Workspace is one workspace of the store: every method reads or writes only
+// that workspace's rows. It is safe for concurrent use.
+type Workspace struct {
+	s  *Store
+	id string
+}
+
+// Workspace returns the handle of the workspace id. It does no I/O; an id
+// that is not a UUID fails with tree.ErrSchema, as tree.CheckIDs reports it.
+// The workspace row is created by the first write to it.
+func (s *Store) Workspace(id string) (*Workspace, error) {
+	if err := tree.CheckIDs(id); err != nil {
+		return nil, err
+	}
+	return &Workspace{s: s, id: id}, nil
+}
+
 func (s *Store) migrate(ctx context.Context) error {
 	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
 		// Two processes opening the same new database must not race on CREATE.
@@ -108,8 +126,8 @@ func lockQueue(ctx context.Context, tx pgx.Tx, workspace string) error {
 
 // PutMessage inserts a message, or replaces every field of the message with
 // the same id except its conversation. The workspace row is created if needed.
-func (s *Store) PutMessage(ctx context.Context, workspace string, m store.Message) error {
-	if err := store.CheckMessage(workspace, m); err != nil {
+func (w *Workspace) PutMessage(ctx context.Context, m store.Message) error {
+	if err := store.CheckMessage(m); err != nil {
 		return err
 	}
 	applied := m.AppliedUserIDs
@@ -120,15 +138,15 @@ func (s *Store) PutMessage(ctx context.Context, workspace string, m store.Messag
 	if err != nil {
 		return fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace); err != nil {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, w.id); err != nil {
 			return err
 		}
 		_, err := tx.Exec(ctx, `INSERT INTO messages(workspace_id,id,conversation_id,task_id,role,sequence,content,synthetic,retention_allowed,response_to_message_id,applied_user_ids)
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11::uuid[])
 			ON CONFLICT(workspace_id,id) DO UPDATE SET task_id=EXCLUDED.task_id,role=EXCLUDED.role,sequence=EXCLUDED.sequence,content=EXCLUDED.content,
 				synthetic=EXCLUDED.synthetic,retention_allowed=EXCLUDED.retention_allowed,response_to_message_id=EXCLUDED.response_to_message_id,applied_user_ids=EXCLUDED.applied_user_ids`,
-			workspace, m.ID, m.ConversationID, m.TaskID, m.Role, m.Sequence, content, m.Synthetic, m.RetentionAllowed, m.ResponseTo, applied)
+			w.id, m.ID, m.ConversationID, m.TaskID, m.Role, m.Sequence, content, m.Synthetic, m.RetentionAllowed, m.ResponseTo, applied)
 		return err
 	})
 	return wrap(ctx, "put message", err)
@@ -142,17 +160,17 @@ func (s *Store) PutMessage(ctx context.Context, workspace string, m store.Messag
 // already exists in the conversation writes nothing and reports Created
 // false (a retried request). A message id used by a different message fails
 // with store.ErrInvalidSource; bad ids or texts with tree.ErrSchema.
-func (s *Store) PutExchange(ctx context.Context, workspace string, x tree.NewExchange) (store.StoredExchange, error) {
-	x, err := tree.CheckExchange(workspace, x)
+func (w *Workspace) PutExchange(ctx context.Context, x tree.NewExchange) (store.StoredExchange, error) {
+	x, err := tree.CheckExchange(x)
 	if err != nil {
 		return store.StoredExchange{}, err
 	}
 	var out store.StoredExchange
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockMessages(ctx, tx, workspace); err != nil {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockMessages(ctx, tx, w.id); err != nil {
 			return err
 		}
-		out, err = putExchange(ctx, tx, workspace, x)
+		out, err = putExchange(ctx, tx, w.id, x)
 		return err
 	})
 	if err != nil {
@@ -247,10 +265,7 @@ func putExchange(ctx context.Context, tx pgx.Tx, workspace string, x tree.NewExc
 // ids and replaces its prompt; a completed turn is left as it is. Turns
 // older than store.TurnTTL are dropped first. Bad fields fail with
 // tree.ErrSchema.
-func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTurn) (store.PendingTurn, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return store.PendingTurn{}, err
-	}
+func (w *Workspace) RecordTurn(ctx context.Context, t tree.AgentTurn) (store.PendingTurn, error) {
 	if err := tree.CheckTurn(t); err != nil {
 		return store.PendingTurn{}, err
 	}
@@ -259,11 +274,11 @@ func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTu
 		return store.PendingTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
 	var out store.PendingTurn
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace); err != nil {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, w.id); err != nil {
 			return err
 		}
-		if _, err := tx.Exec(ctx, `DELETE FROM agent_turns WHERE workspace_id=$1 AND created_at<now()-$2::interval`, workspace, ttl()); err != nil {
+		if _, err := tx.Exec(ctx, `DELETE FROM agent_turns WHERE workspace_id=$1 AND created_at<now()-$2::interval`, w.id, ttl()); err != nil {
 			return err
 		}
 		var completed *time.Time
@@ -271,7 +286,7 @@ func (s *Store) RecordTurn(ctx context.Context, workspace string, t tree.AgentTu
 			VALUES($1,$2,$3,$4,$5,$6,$7,$8)
 			ON CONFLICT(workspace_id,agent,session_id,turn_key) DO UPDATE SET prompt=CASE WHEN agent_turns.completed_at IS NULL THEN excluded.prompt ELSE agent_turns.prompt END
 			RETURNING conversation_id::text,user_message_id::text,assistant_message_id::text,completed_at`,
-			workspace, t.Agent, t.SessionID, t.Key, tree.ConversationID(t.Agent, t.SessionID), tree.NewUUID(), tree.NewUUID(), prompt).
+			w.id, t.Agent, t.SessionID, t.Key, tree.ConversationID(t.Agent, t.SessionID), tree.NewUUID(), tree.NewUUID(), prompt).
 			Scan(&out.ConversationID, &out.UserMessageID, &out.AssistantMessageID, &completed)
 		out.Completed = completed != nil
 		return err
@@ -291,10 +306,7 @@ func ttl() string { return fmt.Sprintf("%d microseconds", store.TurnTTL.Microsec
 // (store.ReplyUpdated); otherwise nothing changes (store.ReplyIgnored). A turn
 // that was never recorded or is older than store.TurnTTL fails with
 // store.ErrUnknownTurn, bad fields or an empty reply with tree.ErrSchema.
-func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key, reply string) (store.CompletedTurn, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return store.CompletedTurn{}, err
-	}
+func (w *Workspace) CompleteTurn(ctx context.Context, agent, session, key, reply string) (store.CompletedTurn, error) {
 	if err := tree.CheckReply(agent, session, key, reply); err != nil {
 		return store.CompletedTurn{}, err
 	}
@@ -303,20 +315,20 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 		return store.CompletedTurn{}, fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
 	var out store.CompletedTurn
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		// The message lock orders this against PutExchange; the queue lock
 		// against a claim, so an update never lands after its item is claimed.
-		if err := lockMessages(ctx, tx, workspace); err != nil {
+		if err := lockMessages(ctx, tx, w.id); err != nil {
 			return err
 		}
-		if err := lockQueue(ctx, tx, workspace); err != nil {
+		if err := lockQueue(ctx, tx, w.id); err != nil {
 			return err
 		}
 		var conv, user, assistant, prompt string
 		var completed *time.Time
 		err := tx.QueryRow(ctx, `SELECT conversation_id::text,user_message_id::text,assistant_message_id::text,prompt,completed_at FROM agent_turns
 			WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4 AND created_at>=now()-$5::interval`,
-			workspace, agent, session, key, ttl()).Scan(&conv, &user, &assistant, &prompt, &completed)
+			w.id, agent, session, key, ttl()).Scan(&conv, &user, &assistant, &prompt, &completed)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: %s turn %q of session %q", store.ErrUnknownTurn, agent, key, session)
 		}
@@ -324,13 +336,13 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 			return err
 		}
 		if completed == nil {
-			out.Exchange, err = putExchange(ctx, tx, workspace, tree.NewExchange{ConversationID: conv,
+			out.Exchange, err = putExchange(ctx, tx, w.id, tree.NewExchange{ConversationID: conv,
 				User: tree.ExchangeText{ID: user, Text: prompt}, Assistant: []tree.ExchangeText{{ID: assistant, Text: text}}, RetentionAllowed: true})
 			if err != nil {
 				return err
 			}
 			out.Outcome = store.ReplyCreated
-			_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5,completed_at=now() WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, workspace, agent, session, key, text)
+			_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5,completed_at=now() WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, w.id, agent, session, key, text)
 			return err
 		}
 		out.Exchange = store.StoredExchange{UserMessageID: user, AssistantMessageIDs: []string{assistant}}
@@ -338,7 +350,7 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 		var grown bool
 		err = tx.QueryRow(ctx, `SELECT m.sequence,q.state,EXISTS(SELECT 1 FROM knowledge_ops o WHERE o.workspace_id=m.workspace_id AND o.user_message_id=m.id)
 			FROM messages m LEFT JOIN knowledge_tree_queue q ON q.workspace_id=m.workspace_id AND q.user_message_id=m.id WHERE m.workspace_id=$1 AND m.id=$2`,
-			workspace, user).Scan(&out.Exchange.Sequence, &state, &grown)
+			w.id, user).Scan(&out.Exchange.Sequence, &state, &grown)
 		if err != nil {
 			return err
 		}
@@ -352,10 +364,10 @@ func (s *Store) CompleteTurn(ctx context.Context, workspace, agent, session, key
 			return nil
 		}
 		out.Outcome = store.ReplyUpdated
-		if _, err := tx.Exec(ctx, `UPDATE messages SET content=$3 WHERE workspace_id=$1 AND id=$2 AND role='assistant'`, workspace, assistant, text); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE messages SET content=$3 WHERE workspace_id=$1 AND id=$2 AND role='assistant'`, w.id, assistant, text); err != nil {
 			return err
 		}
-		_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5 WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, workspace, agent, session, key, text)
+		_, err = tx.Exec(ctx, `UPDATE agent_turns SET reply=$5 WHERE workspace_id=$1 AND agent=$2 AND session_id=$3 AND turn_key=$4`, w.id, agent, session, key, text)
 		return err
 	})
 	if err != nil {
@@ -376,13 +388,10 @@ func (s *Store) QueuedWorkspaces(ctx context.Context) ([]string, error) {
 
 // ReadMemo returns the workspace's growth memo; an empty map when none was
 // saved.
-func (s *Store) ReadMemo(ctx context.Context, workspace string) (map[string]int, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return nil, err
-	}
+func (w *Workspace) ReadMemo(ctx context.Context) (map[string]int, error) {
 	memo := map[string]int{}
 	var raw []byte
-	err := s.pool.QueryRow(ctx, `SELECT memo::text FROM knowledge_tree_memo WHERE workspace_id=$1`, workspace).Scan(&raw)
+	err := w.s.pool.QueryRow(ctx, `SELECT memo::text FROM knowledge_tree_memo WHERE workspace_id=$1`, w.id).Scan(&raw)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return memo, nil
 	}
@@ -396,10 +405,7 @@ func (s *Store) ReadMemo(ctx context.Context, workspace string) (map[string]int,
 }
 
 // SaveMemo replaces the workspace's growth memo.
-func (s *Store) SaveMemo(ctx context.Context, workspace string, memo map[string]int) error {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return err
-	}
+func (w *Workspace) SaveMemo(ctx context.Context, memo map[string]int) error {
 	if memo == nil {
 		memo = map[string]int{}
 	}
@@ -407,11 +413,11 @@ func (s *Store) SaveMemo(ctx context.Context, workspace string, memo map[string]
 	if err != nil {
 		return fmt.Errorf("%w: %v", tree.ErrSchema, err)
 	}
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, workspace); err != nil {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if _, err := tx.Exec(ctx, `INSERT INTO workspaces(id) VALUES($1) ON CONFLICT DO NOTHING`, w.id); err != nil {
 			return err
 		}
-		_, err := tx.Exec(ctx, `INSERT INTO knowledge_tree_memo(workspace_id,memo) VALUES($1,$2::jsonb) ON CONFLICT(workspace_id) DO UPDATE SET memo=EXCLUDED.memo,updated_at=now()`, workspace, raw)
+		_, err := tx.Exec(ctx, `INSERT INTO knowledge_tree_memo(workspace_id,memo) VALUES($1,$2::jsonb) ON CONFLICT(workspace_id) DO UPDATE SET memo=EXCLUDED.memo,updated_at=now()`, w.id, raw)
 		return err
 	})
 	return wrap(ctx, "save memo", err)
@@ -420,14 +426,11 @@ func (s *Store) SaveMemo(ctx context.Context, workspace string, memo map[string]
 // ---------- snapshot ----------
 
 // ReadSnapshot reads the whole tree of a workspace.
-func (s *Store) ReadSnapshot(ctx context.Context, workspace string) (tree.Snapshot, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return tree.Snapshot{}, err
-	}
+func (w *Workspace) ReadSnapshot(ctx context.Context) (tree.Snapshot, error) {
 	var snap tree.Snapshot
-	err := pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
+	err := pgx.BeginTxFunc(ctx, w.s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
 		var err error
-		snap, err = readSnapshot(ctx, tx, workspace)
+		snap, err = readSnapshot(ctx, tx, w.id)
 		return err
 	})
 	return snap, wrap(ctx, "read snapshot", err)
@@ -547,12 +550,9 @@ func scanLink(r pgx.Rows) (tree.Link, error) {
 
 // TreeVersion is a cheap change marker, "<last op id>:<node count>". It moves
 // whenever nodes, memberships or links change.
-func (s *Store) TreeVersion(ctx context.Context, workspace string) (string, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return "", err
-	}
+func (w *Workspace) TreeVersion(ctx context.Context) (string, error) {
 	var ops, nodes int64
-	err := s.pool.QueryRow(ctx, `SELECT (SELECT coalesce(max(id),0) FROM knowledge_ops WHERE workspace_id=$1),(SELECT count(*) FROM knowledge_nodes WHERE workspace_id=$1)`, workspace).Scan(&ops, &nodes)
+	err := w.s.pool.QueryRow(ctx, `SELECT (SELECT coalesce(max(id),0) FROM knowledge_ops WHERE workspace_id=$1),(SELECT count(*) FROM knowledge_nodes WHERE workspace_id=$1)`, w.id).Scan(&ops, &nodes)
 	if err != nil {
 		return "", wrap(ctx, "tree version", err)
 	}
@@ -616,11 +616,11 @@ func loadExchanges(ctx context.Context, q interface {
 // ReadSources returns the exchange sources of the given user messages, in
 // order. A missing, synthetic or not retained exchange has Allowed false and
 // no messages.
-func (s *Store) ReadSources(ctx context.Context, workspace string, ids []string) ([]tree.ExchangeSource, error) {
-	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
+func (w *Workspace) ReadSources(ctx context.Context, ids []string) ([]tree.ExchangeSource, error) {
+	if err := tree.CheckIDs(ids...); err != nil {
 		return nil, err
 	}
-	loaded, err := loadExchanges(ctx, s.pool, workspace, ids)
+	loaded, err := loadExchanges(ctx, w.s.pool, w.id, ids)
 	if err != nil {
 		return nil, wrap(ctx, "read sources", err)
 	}
@@ -639,16 +639,16 @@ func (s *Store) ReadSources(ctx context.Context, workspace string, ids []string)
 // (store.ErrInvalidEvidence), run the pure ops (store.ErrInvalidOperation
 // wrapping the *tree.Error), write the changed rows and append one
 // knowledge_ops row per op. Any failure rolls everything back.
-func (s *Store) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRequest) (tree.ApplyResult, error) {
-	if err := store.CheckApplyRequest(workspace, req); err != nil {
+func (w *Workspace) ApplyOps(ctx context.Context, req tree.ApplyRequest) (tree.ApplyResult, error) {
+	if err := store.CheckApplyRequest(req); err != nil {
 		return tree.ApplyResult{}, err
 	}
 	var result tree.ApplyResult
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockTree(ctx, tx, workspace); err != nil {
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockTree(ctx, tx, w.id); err != nil {
 			return err
 		}
-		current, err := readSnapshot(ctx, tx, workspace)
+		current, err := readSnapshot(ctx, tx, w.id)
 		if err != nil {
 			return err
 		}
@@ -656,14 +656,14 @@ func (s *Store) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRe
 			return err
 		}
 		var seq int
-		err = tx.QueryRow(ctx, `SELECT sequence FROM messages WHERE workspace_id=$1 AND id=$2 AND role='user' AND NOT synthetic`, workspace, req.UserMessageID).Scan(&seq)
+		err = tx.QueryRow(ctx, `SELECT sequence FROM messages WHERE workspace_id=$1 AND id=$2 AND role='user' AND NOT synthetic`, w.id, req.UserMessageID).Scan(&seq)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: exchange source is not a real user message of this workspace", store.ErrInvalidSource)
 		}
 		if err != nil {
 			return err
 		}
-		exchanges, err := loadExchanges(ctx, tx, workspace, store.BatchExchangeIDs(req))
+		exchanges, err := loadExchanges(ctx, tx, w.id, store.BatchExchangeIDs(req))
 		if err != nil {
 			return err
 		}
@@ -671,11 +671,11 @@ func (s *Store) ApplyOps(ctx context.Context, workspace string, req tree.ApplyRe
 		if err != nil {
 			return err
 		}
-		if err := persist(ctx, tx, workspace, store.PlanWrite(current, applied.State, applied.Touched)); err != nil {
+		if err := persist(ctx, tx, w.id, store.PlanWrite(current, applied.State, applied.Touched)); err != nil {
 			return err
 		}
 		for _, e := range applied.Log {
-			if err := logOp(ctx, tx, workspace, &e.UserMessageID, e.Op, e.Before, e.After); err != nil {
+			if err := logOp(ctx, tx, w.id, &e.UserMessageID, e.Op, e.Before, e.After); err != nil {
 				return err
 			}
 		}
@@ -813,8 +813,8 @@ func nodeColumns(n tree.Node) (title, aliases, summary, entities string, err err
 // its current embed text still hashes to the item's sha256; other items are
 // reported stale. A vector that is not 1024 finite numbers fails the whole
 // call with tree.ErrSchema. EmbedMS is zero.
-func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []store.NodeVector) (store.EmbedResult, error) {
-	ids := []string{workspace}
+func (w *Workspace) SetEmbeddings(ctx context.Context, items []store.NodeVector) (store.EmbedResult, error) {
+	ids := make([]string, 0, len(items))
 	for _, it := range items {
 		ids = append(ids, it.NodeID)
 	}
@@ -822,7 +822,7 @@ func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []sto
 		return store.EmbedResult{}, err
 	}
 	result := store.EmbedResult{Stored: []string{}, Stale: []string{}}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		nodes, err := collect(ctx, tx, func(r pgx.Rows) (n tree.Node, err error) {
 			var aliases, summary []byte
 			if err = r.Scan(&n.ID, &n.Title, &aliases, &summary, &n.Status); err != nil {
@@ -832,7 +832,7 @@ func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []sto
 				return n, err
 			}
 			return n, decodeJSON(summary, &n.Summary)
-		}, `SELECT id,title,aliases,summary,status FROM knowledge_nodes WHERE workspace_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE`, workspace, ids[1:])
+		}, `SELECT id,title,aliases,summary,status FROM knowledge_nodes WHERE workspace_id=$1 AND id=ANY($2::uuid[]) ORDER BY id FOR UPDATE`, w.id, ids)
 		if err != nil {
 			return err
 		}
@@ -850,7 +850,7 @@ func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []sto
 			if err != nil {
 				return err
 			}
-			if _, err := tx.Exec(ctx, `UPDATE knowledge_nodes SET embedding=$3::text::vector,embedded_sha256=$4 WHERE workspace_id=$1 AND id=$2`, workspace, it.NodeID, pgvector.NewVector(v).String(), it.SHA256); err != nil {
+			if _, err := tx.Exec(ctx, `UPDATE knowledge_nodes SET embedding=$3::text::vector,embedded_sha256=$4 WHERE workspace_id=$1 AND id=$2`, w.id, it.NodeID, pgvector.NewVector(v).String(), it.SHA256); err != nil {
 				return err
 			}
 			result.Stored = append(result.Stored, it.NodeID)
@@ -865,17 +865,17 @@ func (s *Store) SetEmbeddings(ctx context.Context, workspace string, items []sto
 
 // ReadVectors returns the stored vectors of live embedded nodes, by id. A nil
 // ids means every such node; an empty one means none.
-func (s *Store) ReadVectors(ctx context.Context, workspace string, ids []string) ([]store.StoredVector, error) {
-	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
+func (w *Workspace) ReadVectors(ctx context.Context, ids []string) ([]store.StoredVector, error) {
+	if err := tree.CheckIDs(ids...); err != nil {
 		return nil, err
 	}
 	sql := `SELECT id,embedded_sha256,embedding::text FROM knowledge_nodes WHERE workspace_id=$1 AND status<>'merged' AND embedding IS NOT NULL`
-	args := []any{workspace}
+	args := []any{w.id}
 	if ids != nil {
 		sql += ` AND id=ANY($2::uuid[])`
 		args = append(args, ids)
 	}
-	out, err := collect(ctx, s.pool, func(r pgx.Rows) (v store.StoredVector, err error) {
+	out, err := collect(ctx, w.s.pool, func(r pgx.Rows) (v store.StoredVector, err error) {
 		var text string
 		if err = r.Scan(&v.ID, &v.SHA256, &text); err != nil {
 			return v, err
@@ -892,10 +892,7 @@ func (s *Store) ReadVectors(ctx context.Context, workspace string, ids []string)
 // DenseSearch returns up to limit live embedded nodes by cosine similarity to
 // vector (1 - cosine distance), best first, ties by id. It uses the HNSW index
 // with iterative scan, so on large workspaces the result is approximate.
-func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []float64, limit int) ([]tree.SearchHit, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return nil, err
-	}
+func (w *Workspace) DenseSearch(ctx context.Context, vector []float64, limit int) ([]tree.SearchHit, error) {
 	if limit < 0 {
 		return nil, fmt.Errorf("%w: negative limit %d", tree.ErrSchema, limit)
 	}
@@ -905,7 +902,7 @@ func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []floa
 	}
 	query := pgvector.NewVector(v).String()
 	var hits []tree.SearchHit
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
 		if _, err := tx.Exec(ctx, `SET LOCAL hnsw.iterative_scan = relaxed_order`); err != nil {
 			return err
 		}
@@ -915,7 +912,7 @@ func (s *Store) DenseSearch(ctx context.Context, workspace string, vector []floa
 		hits, err = collect(ctx, tx, func(r pgx.Rows) (h tree.SearchHit, err error) {
 			err = r.Scan(&h.ID, &h.Score)
 			return h, err
-		}, `SELECT id,1-(embedding <=> $2::text::vector) AS score FROM knowledge_nodes WHERE workspace_id=$1 AND status<>'merged' AND embedding IS NOT NULL ORDER BY embedding <=> $2::text::vector,id LIMIT $3`, workspace, query, limit)
+		}, `SELECT id,1-(embedding <=> $2::text::vector) AS score FROM knowledge_nodes WHERE workspace_id=$1 AND status<>'merged' AND embedding IS NOT NULL ORDER BY embedding <=> $2::text::vector,id LIMIT $3`, w.id, query, limit)
 		return err
 	})
 	if err != nil {
@@ -956,21 +953,21 @@ func orEmpty[T any](xs []T) []T {
 
 // Enqueue adds a real user message of the workspace to the growth queue. An
 // existing row is left as it is. Other ids fail with store.ErrInvalidSource.
-func (s *Store) Enqueue(ctx context.Context, workspace, userMessage string) (store.EnqueueResult, error) {
-	if err := tree.CheckIDs(workspace, userMessage); err != nil {
+func (w *Workspace) Enqueue(ctx context.Context, userMessage string) (store.EnqueueResult, error) {
+	if err := tree.CheckIDs(userMessage); err != nil {
 		return store.EnqueueResult{}, err
 	}
 	var state string
-	err := s.pool.QueryRow(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence)
+	err := w.s.pool.QueryRow(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence)
 		SELECT workspace_id,id,conversation_id,sequence FROM messages WHERE workspace_id=$1 AND id=$2 AND role='user' AND NOT synthetic
-		ON CONFLICT(workspace_id,user_message_id) DO NOTHING RETURNING state`, workspace, userMessage).Scan(&state)
+		ON CONFLICT(workspace_id,user_message_id) DO NOTHING RETURNING state`, w.id, userMessage).Scan(&state)
 	if err == nil {
 		return store.EnqueueResult{Created: true, State: state}, nil
 	}
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return store.EnqueueResult{}, wrap(ctx, "enqueue", err)
 	}
-	err = s.pool.QueryRow(ctx, `SELECT state FROM knowledge_tree_queue WHERE workspace_id=$1 AND user_message_id=$2`, workspace, userMessage).Scan(&state)
+	err = w.s.pool.QueryRow(ctx, `SELECT state FROM knowledge_tree_queue WHERE workspace_id=$1 AND user_message_id=$2`, w.id, userMessage).Scan(&state)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return store.EnqueueResult{}, fmt.Errorf("%w: only real user messages of this workspace can be queued", store.ErrInvalidSource)
 	}
@@ -982,46 +979,23 @@ func (s *Store) Enqueue(ctx context.Context, workspace, userMessage string) (sto
 
 // EnqueueBackfill queues every real user message of the workspace that is not
 // queued yet and returns how many rows it added.
-func (s *Store) EnqueueBackfill(ctx context.Context, workspace string) (int, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return 0, err
-	}
-	tag, err := s.pool.Exec(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence)
+func (w *Workspace) EnqueueBackfill(ctx context.Context) (int, error) {
+	tag, err := w.s.pool.Exec(ctx, `INSERT INTO knowledge_tree_queue(workspace_id,user_message_id,conversation_id,sequence)
 		SELECT workspace_id,id,conversation_id,sequence FROM messages WHERE workspace_id=$1 AND role='user' AND NOT synthetic ORDER BY sequence
-		ON CONFLICT(workspace_id,user_message_id) DO NOTHING`, workspace)
+		ON CONFLICT(workspace_id,user_message_id) DO NOTHING`, w.id)
 	if err != nil {
 		return 0, wrap(ctx, "enqueue backfill", err)
 	}
 	return int(tag.RowsAffected()), nil
 }
 
-// ClaimNext claims the next queue item. With a workspace, only the
-// workspace's lowest-sequence open item is considered: it is claimed if it is
-// pending and due, or claimed with an expired lease (which counts as another
-// attempt). With workspace "", up to 32 workspaces with open items are tried
-// in order of their lowest open sequence. ok is false when nothing can run.
-func (s *Store) ClaimNext(ctx context.Context, workspace string) (item store.QueueItem, ok bool, err error) {
-	if workspace != "" {
-		if err := tree.CheckIDs(workspace); err != nil {
-			return item, false, err
-		}
-		return s.claimWorkspace(ctx, workspace)
-	}
-	workspaces, err := collect(ctx, s.pool, scanString, `SELECT workspace_id FROM knowledge_tree_queue WHERE state IN ('pending','claimed') GROUP BY workspace_id ORDER BY min(sequence),workspace_id LIMIT 32`)
-	if err != nil {
-		return item, false, wrap(ctx, "claim next", err)
-	}
-	for _, w := range workspaces {
-		if item, ok, err = s.claimWorkspace(ctx, w); err != nil || ok {
-			return item, ok, err
-		}
-	}
-	return item, false, nil
-}
-
-func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item store.QueueItem, ok bool, err error) {
-	err = pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockQueue(ctx, tx, workspace); err != nil {
+// ClaimNext claims the workspace's next queue item: only its lowest-sequence
+// open item is considered, and it is claimed if it is pending and due, or
+// claimed with an expired lease (which counts as another attempt). ok is
+// false when nothing can run.
+func (w *Workspace) ClaimNext(ctx context.Context) (item store.QueueItem, ok bool, err error) {
+	err = pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockQueue(ctx, tx, w.id); err != nil {
 			return err
 		}
 		// Strict per-workspace order: only the lowest-sequence open item can run.
@@ -1029,7 +1003,7 @@ func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item stor
 		var state string
 		var leased *bool
 		var due bool
-		err := tx.QueryRow(ctx, `SELECT id,state,claimed_until > now(),retry_at <= now() FROM knowledge_tree_queue WHERE workspace_id=$1 AND state IN ('pending','claimed') ORDER BY sequence,id LIMIT 1`, workspace).Scan(&id, &state, &leased, &due)
+		err := tx.QueryRow(ctx, `SELECT id,state,claimed_until > now(),retry_at <= now() FROM knowledge_tree_queue WHERE workspace_id=$1 AND state IN ('pending','claimed') ORDER BY sequence,id LIMIT 1`, w.id).Scan(&id, &state, &leased, &due)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil
 		}
@@ -1057,15 +1031,15 @@ func (s *Store) claimWorkspace(ctx context.Context, workspace string) (item stor
 
 // Finish marks a claimed item done. It fails with store.ErrStaleClaim unless
 // the claim is still held.
-func (s *Store) Finish(ctx context.Context, workspace, userMessage, claim string) error {
-	if err := tree.CheckIDs(workspace, userMessage, claim); err != nil {
+func (w *Workspace) Finish(ctx context.Context, userMessage, claim string) error {
+	if err := tree.CheckIDs(userMessage, claim); err != nil {
 		return err
 	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockQueue(ctx, tx, workspace); err != nil {
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockQueue(ctx, tx, w.id); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE knowledge_tree_queue SET state='done',claimed_until=NULL,claim_id=NULL,last_error=NULL,updated_at=now() WHERE workspace_id=$1 AND user_message_id=$2 AND state='claimed' AND claim_id=$3`, workspace, userMessage, claim)
+		tag, err := tx.Exec(ctx, `UPDATE knowledge_tree_queue SET state='done',claimed_until=NULL,claim_id=NULL,last_error=NULL,updated_at=now() WHERE workspace_id=$1 AND user_message_id=$2 AND state='claimed' AND claim_id=$3`, w.id, userMessage, claim)
 		if err != nil {
 			return err
 		}
@@ -1081,17 +1055,17 @@ func (s *Store) Finish(ctx context.Context, workspace, userMessage, claim string
 // and is retried, or, once tree.QueueMaxAttempts attempts were made, is parked
 // and the workspace's queue moves on. The error text is cut to 2000 UTF-16
 // units. It fails with store.ErrStaleClaim unless the claim is still held.
-func (s *Store) Fail(ctx context.Context, workspace, userMessage, claim, message string) (store.FailResult, error) {
-	if err := tree.CheckIDs(workspace, userMessage, claim); err != nil {
+func (w *Workspace) Fail(ctx context.Context, userMessage, claim, message string) (store.FailResult, error) {
+	if err := tree.CheckIDs(userMessage, claim); err != nil {
 		return store.FailResult{}, err
 	}
 	var result store.FailResult
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockQueue(ctx, tx, workspace); err != nil {
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockQueue(ctx, tx, w.id); err != nil {
 			return err
 		}
 		var attempts int
-		err := tx.QueryRow(ctx, `SELECT attempts FROM knowledge_tree_queue WHERE workspace_id=$1 AND user_message_id=$2 AND state='claimed' AND claim_id=$3 FOR UPDATE`, workspace, userMessage, claim).Scan(&attempts)
+		err := tx.QueryRow(ctx, `SELECT attempts FROM knowledge_tree_queue WHERE workspace_id=$1 AND user_message_id=$2 AND state='claimed' AND claim_id=$3 FOR UPDATE`, w.id, userMessage, claim).Scan(&attempts)
 		if errors.Is(err, pgx.ErrNoRows) {
 			return fmt.Errorf("%w: queue claim is no longer held", store.ErrStaleClaim)
 		}
@@ -1105,7 +1079,7 @@ func (s *Store) Fail(ctx context.Context, workspace, userMessage, claim, message
 		}
 		var retry time.Time
 		err = tx.QueryRow(ctx, `UPDATE knowledge_tree_queue SET state=$3,claimed_until=NULL,claim_id=NULL,last_error=$4,retry_at=now()+$5::interval,updated_at=now() WHERE workspace_id=$1 AND user_message_id=$2 RETURNING retry_at`,
-			workspace, userMessage, state, text, fmt.Sprintf("%d milliseconds", wait)).Scan(&retry)
+			w.id, userMessage, state, text, fmt.Sprintf("%d milliseconds", wait)).Scan(&retry)
 		if err != nil {
 			return err
 		}
@@ -1124,15 +1098,15 @@ func failState(attempts int) (string, int) {
 
 // Release gives a claim back without counting the attempt; the item waits 60
 // seconds. It fails with store.ErrStaleClaim unless the claim is still held.
-func (s *Store) Release(ctx context.Context, workspace, userMessage, claim string) error {
-	if err := tree.CheckIDs(workspace, userMessage, claim); err != nil {
+func (w *Workspace) Release(ctx context.Context, userMessage, claim string) error {
+	if err := tree.CheckIDs(userMessage, claim); err != nil {
 		return err
 	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockQueue(ctx, tx, workspace); err != nil {
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockQueue(ctx, tx, w.id); err != nil {
 			return err
 		}
-		tag, err := tx.Exec(ctx, `UPDATE knowledge_tree_queue SET state='pending',attempts=GREATEST(attempts-1,0),claimed_until=NULL,claim_id=NULL,retry_at=now()+interval '60 seconds',updated_at=now() WHERE workspace_id=$1 AND user_message_id=$2 AND state='claimed' AND claim_id=$3`, workspace, userMessage, claim)
+		tag, err := tx.Exec(ctx, `UPDATE knowledge_tree_queue SET state='pending',attempts=GREATEST(attempts-1,0),claimed_until=NULL,claim_id=NULL,retry_at=now()+interval '60 seconds',updated_at=now() WHERE workspace_id=$1 AND user_message_id=$2 AND state='claimed' AND claim_id=$3`, w.id, userMessage, claim)
 		if err != nil {
 			return err
 		}
@@ -1146,11 +1120,8 @@ func (s *Store) Release(ctx context.Context, workspace, userMessage, claim strin
 
 // RequeueParked moves the workspace's parked items back to pending with no
 // attempts and returns how many it moved.
-func (s *Store) RequeueParked(ctx context.Context, workspace string) (int, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return 0, err
-	}
-	tag, err := s.pool.Exec(ctx, `UPDATE knowledge_tree_queue SET state='pending',attempts=0,retry_at=now(),updated_at=now() WHERE workspace_id=$1 AND state='parked'`, workspace)
+func (w *Workspace) RequeueParked(ctx context.Context) (int, error) {
+	tag, err := w.s.pool.Exec(ctx, `UPDATE knowledge_tree_queue SET state='pending',attempts=0,retry_at=now(),updated_at=now() WHERE workspace_id=$1 AND state='parked'`, w.id)
 	if err != nil {
 		return 0, wrap(ctx, "requeue parked", err)
 	}
@@ -1158,18 +1129,15 @@ func (s *Store) RequeueParked(ctx context.Context, workspace string) (int, error
 }
 
 // QueueStatus counts the workspace's queue rows by state.
-func (s *Store) QueueStatus(ctx context.Context, workspace string) (store.QueueStatus, error) {
-	if err := tree.CheckIDs(workspace); err != nil {
-		return store.QueueStatus{}, err
-	}
+func (w *Workspace) QueueStatus(ctx context.Context) (store.QueueStatus, error) {
 	type count struct {
 		state string
 		n     int
 	}
-	rows, err := collect(ctx, s.pool, func(r pgx.Rows) (c count, err error) {
+	rows, err := collect(ctx, w.s.pool, func(r pgx.Rows) (c count, err error) {
 		err = r.Scan(&c.state, &c.n)
 		return c, err
-	}, `SELECT state,count(*) FROM knowledge_tree_queue WHERE workspace_id=$1 GROUP BY state`, workspace)
+	}, `SELECT state,count(*) FROM knowledge_tree_queue WHERE workspace_id=$1 GROUP BY state`, w.id)
 	if err != nil {
 		return store.QueueStatus{}, wrap(ctx, "queue status", err)
 	}
@@ -1196,27 +1164,27 @@ func (s *Store) QueueStatus(ctx context.Context, workspace string) (store.QueueS
 // Their queue rows are marked done so they are not grown again. The change is
 // logged as one "forget" operation. Ids that are not user messages of the
 // workspace are ignored.
-func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (store.ForgetResult, error) {
-	if err := tree.CheckIDs(append([]string{workspace}, ids...)...); err != nil {
+func (w *Workspace) Forget(ctx context.Context, ids []string) (store.ForgetResult, error) {
+	if err := tree.CheckIDs(ids...); err != nil {
 		return store.ForgetResult{}, err
 	}
 	result := store.ForgetResult{Touched: []string{}, Removed: []string{}}
 	if len(ids) == 0 {
 		return result, nil
 	}
-	err := pgx.BeginFunc(ctx, s.pool, func(tx pgx.Tx) error {
-		if err := lockTree(ctx, tx, workspace); err != nil {
+	err := pgx.BeginFunc(ctx, w.s.pool, func(tx pgx.Tx) error {
+		if err := lockTree(ctx, tx, w.id); err != nil {
 			return err
 		}
-		users, err := collect(ctx, tx, scanString, `SELECT id FROM messages WHERE workspace_id=$1 AND role='user' AND id=ANY($2::uuid[])`, workspace, ids)
+		users, err := collect(ctx, tx, scanString, `SELECT id FROM messages WHERE workspace_id=$1 AND role='user' AND id=ANY($2::uuid[])`, w.id, ids)
 		if err != nil || len(users) == 0 {
 			return err
 		}
 		// Not grown yet: never grow it.
-		if _, err := tx.Exec(ctx, `UPDATE knowledge_tree_queue SET state='done',claim_id=NULL,claimed_until=NULL,last_error='forgotten',updated_at=now() WHERE workspace_id=$1 AND user_message_id=ANY($2::uuid[]) AND state<>'done'`, workspace, users); err != nil {
+		if _, err := tx.Exec(ctx, `UPDATE knowledge_tree_queue SET state='done',claim_id=NULL,claimed_until=NULL,last_error='forgotten',updated_at=now() WHERE workspace_id=$1 AND user_message_id=ANY($2::uuid[]) AND state<>'done'`, w.id, users); err != nil {
 			return err
 		}
-		current, err := readSnapshot(ctx, tx, workspace)
+		current, err := readSnapshot(ctx, tx, w.id)
 		if err != nil {
 			return err
 		}
@@ -1229,7 +1197,7 @@ func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (sto
 			return err
 		}
 		exec := func(sql string) error {
-			_, err := tx.Exec(ctx, sql, workspace, targets)
+			_, err := tx.Exec(ctx, sql, w.id, targets)
 			return err
 		}
 		for _, sql := range []string{
@@ -1241,11 +1209,11 @@ func (s *Store) Forget(ctx context.Context, workspace string, ids []string) (sto
 				return err
 			}
 		}
-		if err := persist(ctx, tx, workspace, store.PlanWrite(current, forgotten.State, forgotten.Touched)); err != nil {
+		if err := persist(ctx, tx, w.id, store.PlanWrite(current, forgotten.State, forgotten.Touched)); err != nil {
 			return err
 		}
 		before, after := store.ForgetImages(current, forgotten, targets)
-		if err := logOp(ctx, tx, workspace, nil, "forget", before, after); err != nil {
+		if err := logOp(ctx, tx, w.id, nil, "forget", before, after); err != nil {
 			return err
 		}
 		result = store.ForgetResult{Touched: forgotten.Touched, Removed: tree.Unique(forgotten.Removed)}

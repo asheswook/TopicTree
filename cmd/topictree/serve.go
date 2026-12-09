@@ -23,6 +23,7 @@ import (
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/server"
 	"github.com/asheswook/topictree/internal/sqlite"
+	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 	"github.com/asheswook/topictree/internal/worker"
 )
@@ -124,40 +125,54 @@ func (noJudge) Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
 	return tree.ClefRaw{}, errors.New("judge: none")
 }
 
-// storeDB is what serve needs from a store: the server's and the supervisor's
-// method sets.
-type storeDB interface {
-	server.Store
-	worker.QueueStore
+// db is an open store as serve uses it: the per-workspace handle, the
+// queued-workspace list and the close function. They are funcs because the
+// two stores' Workspace methods return their own handle types.
+type db struct {
+	open   func(id string) (store.Workspace, error)
+	queued func(ctx context.Context) ([]string, error)
+	close  func()
 }
 
-// openStore opens the database named by dsn. The caller bounds closeStore.
-//
-//nolint:ireturn // picks sqlite or postgres from the DSN at run time
-func openStore(ctx context.Context, dsn string) (s storeDB, closeStore func(), err error) {
+// openStore opens the database named by dsn. The caller bounds close.
+func openStore(ctx context.Context, dsn string) (db, error) {
 	switch {
 	case strings.HasPrefix(dsn, "sqlite://"):
 		path := strings.TrimPrefix(dsn, "sqlite://")
 		if path == "" {
-			return nil, nil, errors.New("--db sqlite:// needs a path")
+			return db{}, errors.New("--db sqlite:// needs a path")
 		}
 		if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
-			return nil, nil, err
+			return db{}, err
 		}
 		st, err := sqlite.Open(ctx, path)
 		if err != nil {
-			return nil, nil, err
+			return db{}, err
+		}
+		open := func(id string) (store.Workspace, error) {
+			w, err := st.Workspace(id)
+			if err != nil {
+				return nil, err // not w: a nil *sqlite.Workspace is a non-nil interface
+			}
+			return w, nil
 		}
 		// A committed SQLite transaction is durable; Close only releases the file.
-		return st, func() { _ = st.Close() }, nil
+		return db{open: open, queued: st.QueuedWorkspaces, close: func() { _ = st.Close() }}, nil
 	case strings.HasPrefix(dsn, "postgres://"), strings.HasPrefix(dsn, "postgresql://"):
 		st, err := postgres.Open(ctx, dsn)
 		if err != nil {
-			return nil, nil, err
+			return db{}, err
 		}
-		return st, st.Close, nil
+		open := func(id string) (store.Workspace, error) {
+			w, err := st.Workspace(id)
+			if err != nil {
+				return nil, err // not w: a nil *postgres.Workspace is a non-nil interface
+			}
+			return w, nil
+		}
+		return db{open: open, queued: st.QueuedWorkspaces, close: st.Close}, nil
 	}
-	return nil, nil, fmt.Errorf("--db %q: want sqlite:///path or postgres://", dsn)
+	return db{}, fmt.Errorf("--db %q: want sqlite:///path or postgres://", dsn)
 }
 
 // serve runs the API and the growth workers until ctx ends, then shuts down
@@ -170,16 +185,18 @@ func openStore(ctx context.Context, dsn string) (s storeDB, closeStore func(), e
 // short is retried from the queue).
 func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
-	st, closeStore, err := openStore(ctx, cfg.DB)
+	st, err := openStore(ctx, cfg.DB)
 	if err != nil {
 		return err
 	}
-	srv := &server.Server{Store: st, Token: cfg.Token, MaxBody: cfg.MaxBody, Growth: m.Growth != nil, Log: log}
+	closeStore := st.close
+	srv := &server.Server{Open: st.open, Token: cfg.Token, MaxBody: cfg.MaxBody, Growth: m.Growth != nil, Log: log}
 	workers := &worker.Supervisor{
-		Store: st,
-		Log:   log,
+		Open:   st.open,
+		Queued: st.queued,
+		Log:    log,
 		New: func(workspace string) *worker.Worker {
-			return &worker.Worker{Store: st, Embedder: m.Embedder, Model: m.Growth, Judge: m.Judge, JudgeConfidence: m.JudgeConfidence, Auxiliary: m.Auxiliary, Busy: srv.Busy, Log: log.With("workspace", workspace)}
+			return &worker.Worker{Embedder: m.Embedder, Model: m.Growth, Judge: m.Judge, JudgeConfidence: m.JudgeConfidence, Auxiliary: m.Auxiliary, Busy: srv.Busy, Log: log.With("workspace", workspace)}
 		},
 	}
 	srv.Workers = workers
