@@ -37,9 +37,13 @@ type Grower struct {
 }
 
 // New returns a Grower that embeds node texts (bge-m3) with embed and asks
-// its decisions to model. Both are required.
-func New(embed tree.EmbedFunc, model fncall.Model) *Grower {
-	return &Grower{embed: embed, model: model}
+// its decisions to model. Both are required: growth compares node vectors
+// at every step, so there is no growth without an embedder.
+func New(embed tree.EmbedFunc, model fncall.Model) (*Grower, error) {
+	if embed == nil || model == nil {
+		return nil, errors.New("growth: an embedder and a model are required")
+	}
+	return &Grower{embed: embed, model: model}, nil
 }
 
 // Count is one counter of Result.Ops.

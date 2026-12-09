@@ -5,17 +5,17 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/asheswook/topictree/internal/growth"
-	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
 // The inject and record calls: a prompt becomes a pending turn with recall,
 // its reply completes the exchange, a repeated reply updates it until the
-// worker claims it, and then is ignored.
+// growth claims it, and then is ignored.
 func TestTurns(t *testing.T) {
-	f := newFixtureJudge(t, failingJudge{})
+	// The turn's user message id is assigned by the server, so growth
+	// files any exchange.
+	f := newFixtureGrowing(t, failingJudge{}, "*")
 	ctx := t.Context()
 	inject := `{"agent":"claude","session_id":"s-1","turn_key":"p-1","prompt":"Kafka 클러스터 설정을 어떻게 시작할까요?","max_bytes":9000}`
 	w := f.do(ctx, "POST", ws+"/turns", inject)
@@ -37,9 +37,6 @@ func TestTurns(t *testing.T) {
 		t.Errorf("second reply = %d %s", w.Code, w.Body)
 	}
 
-	// The worker's script keys on user1; this exchange has another id, so
-	// script it under that id too.
-	f.srv.Grower = growth.New(scripted.Embedder{Vocab: []string{"kafka"}}.Embed, scriptFor(turn.UserMessageID))
 	if wait := f.step(t); wait != 0 {
 		t.Fatalf("Step = %v, want growth", wait)
 	}

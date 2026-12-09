@@ -114,7 +114,7 @@ func TestScenario(t *testing.T) {
 	golden.Load(t, "growth.json", &sc)
 	store := &recorder{Workspace: openStore(t, sc)}
 	model := &scripted.Model{Script: sc.Script}
-	g := growth.New(scripted.Embedder{Vocab: sc.Vocab}.Embed, model)
+	g := mustNew(t, scripted.Embedder{Vocab: sc.Vocab}.Embed, model)
 	growth.SetNewID(g, scripted.IDs())
 	memo := map[string]int{}
 	for i, step := range sc.Steps {
@@ -192,7 +192,7 @@ func TestAlreadyAndExcluded(t *testing.T) {
 	golden.Load(t, "growth.json", &sc)
 	store := openStore(t, sc)
 	ctx := t.Context()
-	g := growth.New(scripted.Embedder{Vocab: sc.Vocab}.Embed, &scripted.Model{Script: sc.Script})
+	g := mustNew(t, scripted.Embedder{Vocab: sc.Vocab}.Embed, &scripted.Model{Script: sc.Script})
 	growth.SetNewID(g, scripted.IDs())
 
 	// An unknown exchange is excluded.
@@ -230,7 +230,7 @@ func TestModelErrorAndCancel(t *testing.T) {
 	down := errors.New("provider down")
 	embed := scripted.Embedder{Vocab: sc.Vocab}.Embed
 	grow := func(ctx context.Context, model fncall.Model) error {
-		_, err := growth.New(embed, model).Grow(ctx, store, tree.EmptyState(), nil, step.UserMessageID, step.Sequence)
+		_, err := mustNew(t, embed, model).Grow(ctx, store, tree.EmptyState(), nil, step.UserMessageID, step.Sequence)
 		return err
 	}
 	if err := grow(t.Context(), failingModel{down}); !errors.Is(err, down) {
@@ -257,5 +257,25 @@ func TestHangulRatio(t *testing.T) {
 		if got := growth.HangulRatio(tt.text); got != tt.want {
 			t.Errorf("HangulRatio(%q) = %v, want %v", tt.text, got, tt.want)
 		}
+	}
+}
+
+func mustNew(t *testing.T, embed tree.EmbedFunc, model fncall.Model) *growth.Grower {
+	t.Helper()
+	g, err := growth.New(embed, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
+}
+
+// New refuses a Grower without an embedder or a model.
+func TestNewRequired(t *testing.T) {
+	embed := scripted.Embedder{}.Embed
+	if _, err := growth.New(nil, &scripted.Model{}); err == nil {
+		t.Error("New without an embedder: no error")
+	}
+	if _, err := growth.New(embed, nil); err == nil {
+		t.Error("New without a model: no error")
 	}
 }

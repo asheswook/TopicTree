@@ -15,6 +15,7 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
@@ -85,10 +86,16 @@ func newServer(t *testing.T) (*Server, *sqlite.Store, string) {
 // user1's exchange under "Kafka 클러스터". Growth runs only when a test
 // steps it.
 func newFixtureJudge(t *testing.T, judge retrieval.Judge) *fixture {
+	return newFixtureGrowing(t, judge, user1)
+}
+
+// newFixtureGrowing is newFixtureJudge whose growth files the exchange of
+// user ("*": any exchange) under "Kafka 클러스터".
+func newFixtureGrowing(t *testing.T, judge retrieval.Judge, user string) *fixture {
 	t.Helper()
 	srv, st, path := newServer(t)
 	embed := scripted.Embedder{Vocab: []string{"kafka"}}.Embed
-	srv.Grower = growth.New(embed, scriptFor(user1))
+	srv.Grower = mustGrower(t, embed, scriptFor(user))
 	srv.Retriever = &retrieval.Retriever{Embed: embed, Judge: judge}
 	srv.MaxBody = 4096
 	w, err := st.Workspace(workspace)
@@ -105,6 +112,16 @@ func scriptFor(user string) *scripted.Model {
 		"tree_attach:" + user:  {`{"action":"create","owner_id":null,"parent_id":null,"title":"Kafka 클러스터","kind":"topic","aliases":[],"entities":[],"mentions":[],"rationale":""}`},
 		"tree_summary_patch:*": {`{"remove_fact_indexes":[],"facts":[],"add_aliases":[],"rationale":""}`},
 	}}
+}
+
+// mustGrower is growth.New for tests.
+func mustGrower(t *testing.T, embed tree.EmbedFunc, model fncall.Model) *growth.Grower {
+	t.Helper()
+	g, err := growth.New(embed, model)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return g
 }
 
 // step runs one growth step on the fixture's workspace.

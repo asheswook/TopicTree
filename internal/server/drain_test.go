@@ -9,7 +9,6 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
@@ -53,7 +52,7 @@ func TestDrainRecoversFromMemoError(t *testing.T) {
 		}
 		script := map[string][]string{"tree_attach:*": {create("Topic")}}
 		maps.Copy(script, defaults)
-		srv.Grower = growth.New(scripted.Embedder{}.Embed, &scripted.Model{Script: script})
+		srv.Grower = mustGrower(t, scripted.Embedder{}.Embed, &scripted.Model{Script: script})
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)
 		go func() { done <- srv.Run(runCtx) }()

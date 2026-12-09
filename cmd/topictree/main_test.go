@@ -510,3 +510,14 @@ func TestModelsOffRecall(t *testing.T) {
 		}
 	}
 }
+
+// A growth model without an embedder leaves growth off instead of failing
+// later in a growth goroutine.
+func TestGrowerNeedsEmbed(t *testing.T) {
+	if g := (models{Growth: growthModel()}).grower(); g != nil {
+		t.Errorf("grower without Embed = %v, want nil", g)
+	}
+	if g := (models{Growth: growthModel(), Embed: scripted.Embedder{}.Embed}).grower(); g == nil {
+		t.Error("grower with Embed and Growth = nil")
+	}
+}

@@ -43,12 +43,14 @@ type models struct {
 	Notes []string
 }
 
-// grower is the growth of m, nil when growth is off.
+// grower is the growth of m, nil when growth is off: it needs both a
+// growth model and an embedder.
 func (m models) grower() *growth.Grower {
-	if m.Growth == nil {
+	g, err := growth.New(m.Embed, m.Growth)
+	if err != nil {
 		return nil
 	}
-	return growth.New(m.Embed, m.Growth)
+	return g
 }
 
 // retriever is the recall of m.

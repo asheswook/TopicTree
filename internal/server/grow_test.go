@@ -14,7 +14,6 @@ import (
 	"time"
 
 	"github.com/asheswook/topictree/internal/fncall"
-	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
@@ -79,7 +78,7 @@ func growing(t *testing.T, ws store.Workspace, model fncall.Model) (*Server, *sp
 		t.Fatal(err)
 	}
 	embed := scripted.Embedder{Vocab: []string{"kafka", "보고서"}}.Embed
-	srv.Grower = growth.New(embed, model)
+	srv.Grower = mustGrower(t, embed, model)
 	srv.Retriever = &retrieval.Retriever{Embed: embed, Judge: failingJudge{}}
 	sp, err := srv.space(workspace)
 	if err != nil {
@@ -213,7 +212,7 @@ func TestRunIdlePolling(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv.Grower = growth.New(nil, &scripted.Model{})
+		srv.Grower = mustGrower(t, scripted.Embedder{}.Embed, &scripted.Model{})
 		ctx, cancel := context.WithCancel(context.Background())
 		done := make(chan error)
 		go func() { done <- srv.Run(ctx) }()
@@ -354,7 +353,7 @@ func TestRun(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv.Grower = growth.New(scripted.Embedder{}.Embed, &scripted.Model{Script: script})
+		srv.Grower = mustGrower(t, scripted.Embedder{}.Embed, &scripted.Model{Script: script})
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)
 		go func() { done <- srv.Run(runCtx) }()
@@ -424,7 +423,7 @@ func TestRunCancelReleases(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		srv.Grower = growth.New(scripted.Embedder{}.Embed, model)
+		srv.Grower = mustGrower(t, scripted.Embedder{}.Embed, model)
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)
 		go func() { done <- srv.Run(runCtx) }()
