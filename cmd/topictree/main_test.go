@@ -19,7 +19,9 @@ import (
 	"time"
 
 	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
@@ -29,12 +31,6 @@ const (
 	workspace    = "00000000-0000-4000-8000-000000000009"
 	conversation = "00000000-0000-4000-8000-000000000001"
 )
-
-type judgeFunc func(context.Context, tree.ClefRequest) (tree.ClefRaw, error)
-
-func (f judgeFunc) Judge(ctx context.Context, r tree.ClefRequest) (tree.ClefRaw, error) {
-	return f(ctx, r)
-}
 
 func downJudge(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
 	return tree.ClefRaw{}, errors.New("down")
@@ -191,7 +187,7 @@ func (in *instance) waitGrown(t *testing.T, n int) {
 }
 
 func TestServeEndToEnd(t *testing.T) {
-	in := start(t, models{Embedder: scripted.Embedder{Vocab: []string{"kafka", "report"}}, Judge: judgeFunc(downJudge), Growth: growthModel()})
+	in := start(t, models{Embed: scripted.Embedder{Vocab: []string{"kafka", "report"}}.Embed, Judge: retrieval.JudgeFunc(downJudge), Growth: growthModel()})
 
 	// Recall on an empty tree is null.
 	var rec struct {
@@ -307,7 +303,7 @@ func TestServeShutdownBounded(t *testing.T) {
 	stuck := make(chan struct{})
 	t.Cleanup(func() { close(stuck) })
 	entered := make(chan struct{}, 8)
-	judge := judgeFunc(func(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
+	judge := retrieval.JudgeFunc(func(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
 		entered <- struct{}{}
 		<-stuck // ignores cancellation, like a call with no deadline
 		return tree.ClefRaw{}, errors.New("released")
@@ -321,7 +317,7 @@ func TestServeShutdownBounded(t *testing.T) {
 		<-ctx.Done()
 		return ctx.Err()
 	}
-	in := start(t, models{Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judge, Growth: fncall.Model(model)}, "--shutdown-timeout", "300ms")
+	in := start(t, models{Embed: scripted.Embedder{Vocab: []string{"kafka"}}.Embed, Judge: judge, Growth: fncall.Model(model)}, "--shutdown-timeout", "300ms")
 
 	// Seed a node so recall reaches the judge, then make growth block.
 	in.call(t, "POST", base+"/exchanges", exchange("Kafka brokers need three replicas", "yes"), nil)
@@ -440,8 +436,8 @@ func TestNewJudge(t *testing.T) {
 	}{
 		{"clef default gate", "clef", 0, true, "*clef.Client", tree.ClefConfidence},
 		{"clef own gate", "clef", 0.6, true, "*clef.Client", 0.6},
-		{"clef without credentials", "clef", 0, false, "main.noJudge", 0},
-		{"none", "none", 0, true, "main.noJudge", 0},
+		{"clef without credentials", "clef", 0, false, "<nil>", 0},
+		{"none", "none", 0, true, "<nil>", 0},
 	}
 	for _, tt := range tests {
 		c := config{Judge: tt.judge, JudgeConfidence: tt.gate}
@@ -464,6 +460,53 @@ func TestNewJudge(t *testing.T) {
 		}
 		if err == nil {
 			t.Errorf("serve %v: no error", args)
+		}
+	}
+}
+
+// Every optional model can be off: newJudge and newModels leave an untyped
+// nil (not a nil pointer in an interface), and recall still answers, by RRF,
+// with clef_error "judge: none".
+func TestModelsOffRecall(t *testing.T) {
+	ctx := t.Context()
+	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "topictree.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	ws, err := db.Workspace(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	x, err := ws.PutExchange(ctx, tree.NewExchange{ConversationID: conversation, User: tree.ExchangeText{Text: "Kafka brokers need three replicas"}, Assistant: []tree.ExchangeText{{Text: "yes"}}, RetentionAllowed: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	node := tree.NewUUID()
+	if _, err := ws.ApplyOps(ctx, tree.ApplyRequest{UserMessageID: x.UserMessageID, Ops: []tree.Op{
+		{Op: "create_node", ID: node, Kind: string(tree.NodeTopic), Title: "Kafka brokers"},
+		{Op: "attach", NodeID: node, UserMessageID: x.UserMessageID},
+	}}); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []config{
+		{Judge: "none"},
+		{Judge: "clef"},                // no credentials: no judge, no embedder
+		{Judge: "none", LLM: "openai"}, // growth needs embeddings: no growth, no aux
+	} {
+		m, err := newModels(c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if m.Judge != nil || m.Aux != nil || m.Growth != nil || m.Embed != nil || m.grower() != nil {
+			t.Fatalf("newModels(%+v) = %+v, want every model nil", c, m)
+		}
+		r, err := m.retriever().Retrieve(ctx, ws, nil, retrieval.Query{Text: "Kafka brokers", MessageID: tree.NewUUID()})
+		if err != nil || r == nil {
+			t.Fatalf("recall with %+v = %v, %v", c, r, err)
+		}
+		if r.Timing.DecidedBy != "rrf" || r.Timing.ClefError == nil || *r.Timing.ClefError != "judge: none" || r.Timing.Delivered != 1 {
+			t.Errorf("recall with %+v: timing %+v", c, r.Timing)
 		}
 	}
 }

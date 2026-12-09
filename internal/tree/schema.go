@@ -1,6 +1,9 @@
 package tree
 
-import "math"
+import (
+	"context"
+	"math"
+)
 
 // Limits and timeouts from schema.ts.
 const (
@@ -21,6 +24,10 @@ const (
 func QueueBackoffMS(attempts int) int {
 	return int(min(300_000, 5_000*math.Pow(2, float64(min(attempts, 6)))))
 }
+
+// EmbedFunc embeds texts (bge-m3): one vector of KnowledgeEmbeddingDimensions
+// numbers per text, in order. (*embed.Client).Embed is one.
+type EmbedFunc func(ctx context.Context, texts []string) ([][]float64, error)
 
 // Evidence cites an exact quote of a message in an exchange.
 type Evidence struct {

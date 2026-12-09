@@ -15,7 +15,6 @@ import (
 	"github.com/google/go-cmp/cmp"
 
 	"github.com/asheswook/topictree/internal/golden"
-	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
@@ -61,16 +60,20 @@ type growthScenario struct {
 		Text     string `json:"text"`
 		Exchange string `json:"exchange"`
 	} `json:"messages"`
-	Script map[string][]string `json:"script"`
-	Steps  []struct {
-		UserMessageID string `json:"user_message_id"`
-		Sequence      int    `json:"sequence"`
+	Steps []struct {
+		Applies []json.RawMessage `json:"applies"`
 	} `json:"steps"`
+	Snapshot json.RawMessage `json:"snapshot"`
 }
 
-// grownDB replays the growth scenario into a SQLite file, which gives the
-// same tree and embeddings the TypeScript retrieval cases use, and returns
-// the file's path; the store is closed.
+// grownDB replays the growth scenario's recorded apply requests into a
+// SQLite file, which gives the same tree and embeddings the TypeScript
+// retrieval cases use, and returns the file's path; the store is closed.
+// Each node is embedded right after the apply that gave it the text whose
+// hash the scenario's final snapshot records (growth embeds as it goes, so a
+// node's stored vector may be of an older text). The fake embedder is a
+// function of the text, so equal hashes mean equal vectors; the final
+// snapshot is checked against the scenario's.
 func grownDB(t *testing.T, g growthScenario, empty bool) string {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "tree.db")
@@ -96,19 +99,46 @@ func grownDB(t *testing.T, g growthScenario, empty bool) string {
 	if empty {
 		return path
 	}
-	model, newID, memo := &scripted.Model{Script: g.Script}, scripted.IDs(), map[string]int{}
-	for _, step := range g.Steps {
-		snap, err := ws.ReadSnapshot(ctx)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if _, err := growth.Grow(ctx, growth.Input{
-			Workspace: ws, Embedder: scripted.Embedder{Vocab: g.Vocab}, Model: model,
-			Memo: memo, Snapshot: snap, UserMessageID: step.UserMessageID, Sequence: step.Sequence, NewID: newID,
-		}); err != nil {
-			t.Fatalf("grow %s: %v", step.UserMessageID, err)
+	var final tree.Snapshot
+	if err := json.Unmarshal(g.Snapshot, &final); err != nil {
+		t.Fatal(err)
+	}
+	embedded := map[string]string{}
+	for _, n := range final.Nodes {
+		if n.EmbeddedSHA256 != nil {
+			embedded[n.ID] = *n.EmbeddedSHA256
 		}
 	}
+	for _, step := range g.Steps {
+		for _, raw := range step.Applies {
+			req, err := tree.DecodeApplyRequest(raw)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if _, err := ws.ApplyOps(ctx, req); err != nil {
+				t.Fatalf("apply %s: %v", req.UserMessageID, err)
+			}
+			snap, err := ws.ReadSnapshot(ctx)
+			if err != nil {
+				t.Fatal(err)
+			}
+			var items []store.NodeVector
+			for _, n := range tree.Live(snap) {
+				text := tree.EmbedText(n)
+				if sha := tree.SHA256Hex(text); sha == embedded[n.ID] && (n.EmbeddedSHA256 == nil || *n.EmbeddedSHA256 != sha) {
+					items = append(items, store.NodeVector{NodeID: n.ID, SHA256: sha, Vector: scripted.Embed(g.Vocab, text)})
+				}
+			}
+			if r, err := ws.SetEmbeddings(ctx, items); err != nil || len(r.Stale) != 0 {
+				t.Fatalf("SetEmbeddings = %+v, %v", r, err)
+			}
+		}
+	}
+	snap, err := ws.ReadSnapshot(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	golden.Check(t, "grown snapshot", snap, g.Snapshot)
 	return path
 }
 
@@ -184,24 +214,22 @@ func TestScenario(t *testing.T) {
 				j.err = errors.New(c.Judge.Error)
 			}
 			var model *scripted.Model
-			in := retrieval.Input{
-				Workspace: store, Embedder: scripted.Embedder{Vocab: g.Vocab}, Judge: j,
-				Query: c.Query, MessageID: "00000000-0000-4000-8000-000000007777", MaxBytes: c.MaxBytes,
-			}
+			rv := &retrieval.Retriever{Embed: scripted.Embedder{Vocab: g.Vocab}.Embed, Judge: j}
+			q := retrieval.Query{Text: c.Query, MessageID: "00000000-0000-4000-8000-000000007777", MaxBytes: c.MaxBytes}
 			switch c.Aux {
 			case "hang":
 				model = &scripted.Model{Hold: block}
-				in.Auxiliary = &retrieval.Auxiliary{Model: model, Timeout: 30 * time.Millisecond}
+				rv.Aux, rv.AuxTimeout = model, 30*time.Millisecond
 			case "answer":
 				model = &scripted.Model{Script: c.Script, Rewrite: pickReport}
-				in.Auxiliary = &retrieval.Auxiliary{Model: model, Timeout: 5 * time.Second}
+				rv.Aux, rv.AuxTimeout = model, 5*time.Second
 			}
 			var r *retrieval.Result
 			var err error
 			// Timeouts run on synctest's fake clock; the store is a local
 			// SQLite file, which synctest supports.
 			synctest.Test(t, func(t *testing.T) {
-				r, err = retrieval.Retrieve(context.Background(), in)
+				r, err = rv.Retrieve(context.Background(), store, nil, q)
 			})
 			if err != nil {
 				t.Fatalf("Retrieve: %v", err)
@@ -276,7 +304,7 @@ func TestExchangeEvidence(t *testing.T) {
 	}
 }
 
-// The confidence gate is the judge's, passed in Input: the recorded cases
+// The confidence gate is the judge's, Retriever.Gate: the recorded cases
 // decide differently when the gate moves across the judge's confidence.
 func TestJudgeConfidence(t *testing.T) {
 	var sc scenario
@@ -300,14 +328,12 @@ func TestJudgeConfidence(t *testing.T) {
 	}
 	for _, tt := range tests {
 		c := sc.Cases[byName[tt.name]]
-		in := retrieval.Input{
-			Workspace: openCopy(t, grown, g.Workspace), Embedder: scripted.Embedder{Vocab: g.Vocab}, Query: c.Query,
-			Judge: &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}, JudgeConfidence: tt.gate,
-		}
+		rv := &retrieval.Retriever{Embed: scripted.Embedder{Vocab: g.Vocab}.Embed, Judge: &judge{choice: c.Judge.Choice, confidence: c.Judge.Confidence}, Gate: tt.gate}
+		ws := openCopy(t, grown, g.Workspace)
 		var r *retrieval.Result
 		var err error
 		synctest.Test(t, func(t *testing.T) {
-			r, err = retrieval.Retrieve(context.Background(), in)
+			r, err = rv.Retrieve(context.Background(), ws, nil, retrieval.Query{Text: c.Query})
 		})
 		if err != nil || r == nil {
 			t.Fatalf("%s, gate %v: Retrieve = %v, %v", tt.name, tt.gate, r, err)

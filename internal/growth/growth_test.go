@@ -114,7 +114,8 @@ func TestScenario(t *testing.T) {
 	golden.Load(t, "growth.json", &sc)
 	store := &recorder{Workspace: openStore(t, sc)}
 	model := &scripted.Model{Script: sc.Script}
-	newID := scripted.IDs()
+	g := growth.New(scripted.Embedder{Vocab: sc.Vocab}.Embed, model)
+	growth.SetNewID(g, scripted.IDs())
 	memo := map[string]int{}
 	for i, step := range sc.Steps {
 		snapshot, err := store.ReadSnapshot(t.Context())
@@ -122,10 +123,7 @@ func TestScenario(t *testing.T) {
 			t.Fatalf("step %d: ReadSnapshot: %v", i, err)
 		}
 		store.applies = nil
-		r, err := growth.Grow(t.Context(), growth.Input{
-			Workspace: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: model,
-			Memo: memo, Snapshot: snapshot, UserMessageID: step.UserMessageID, Sequence: step.Sequence, NewID: newID,
-		})
+		r, err := g.Grow(t.Context(), store, snapshot, memo, step.UserMessageID, step.Sequence)
 		if err != nil {
 			t.Fatalf("step %d: Grow: %v", i, err)
 		}
@@ -194,25 +192,24 @@ func TestAlreadyAndExcluded(t *testing.T) {
 	golden.Load(t, "growth.json", &sc)
 	store := openStore(t, sc)
 	ctx := t.Context()
-	in := growth.Input{Workspace: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: &scripted.Model{Script: sc.Script}, NewID: scripted.IDs()}
+	g := growth.New(scripted.Embedder{Vocab: sc.Vocab}.Embed, &scripted.Model{Script: sc.Script})
+	growth.SetNewID(g, scripted.IDs())
 
 	// An unknown exchange is excluded.
-	in.Snapshot, in.UserMessageID, in.Sequence = tree.EmptyState(), "00000000-0000-4000-8000-000000009999", 1
-	r, err := growth.Grow(ctx, in)
+	r, err := g.Grow(ctx, store, tree.EmptyState(), nil, "00000000-0000-4000-8000-000000009999", 1)
 	if err != nil || r.Ops.Get("excluded") != 1 || r.Node != "" {
 		t.Errorf("unknown exchange: %+v, %v", r, err)
 	}
 
 	step := sc.Steps[0]
-	in.UserMessageID, in.Sequence = step.UserMessageID, step.Sequence
-	if _, err := growth.Grow(ctx, in); err != nil {
+	if _, err := g.Grow(ctx, store, tree.EmptyState(), nil, step.UserMessageID, step.Sequence); err != nil {
 		t.Fatal(err)
 	}
-	in.Snapshot, err = store.ReadSnapshot(ctx)
+	snap, err := store.ReadSnapshot(ctx)
 	if err != nil {
 		t.Fatal(err)
 	}
-	r, err = growth.Grow(ctx, in)
+	r, err = g.Grow(ctx, store, snap, nil, step.UserMessageID, step.Sequence)
 	if err != nil || r.Ops.Get("already") != 1 || r.Node == "" || r.LLM != 0 {
 		t.Errorf("processed exchange: %+v, %v", r, err)
 	}
@@ -231,17 +228,17 @@ func TestModelErrorAndCancel(t *testing.T) {
 	store := openStore(t, sc)
 	step := sc.Steps[0]
 	down := errors.New("provider down")
-	in := growth.Input{
-		Workspace: store, Embedder: scripted.Embedder{Vocab: sc.Vocab}, Model: failingModel{down},
-		Snapshot: tree.EmptyState(), UserMessageID: step.UserMessageID, Sequence: step.Sequence,
+	embed := scripted.Embedder{Vocab: sc.Vocab}.Embed
+	grow := func(ctx context.Context, model fncall.Model) error {
+		_, err := growth.New(embed, model).Grow(ctx, store, tree.EmptyState(), nil, step.UserMessageID, step.Sequence)
+		return err
 	}
-	if _, err := growth.Grow(t.Context(), in); !errors.Is(err, down) {
+	if err := grow(t.Context(), failingModel{down}); !errors.Is(err, down) {
 		t.Errorf("Grow with a failing model = %v, want %v", err, down)
 	}
 	ctx, cancel := context.WithCancel(t.Context())
-	in.Model = failingModel{context.Canceled}
 	cancel()
-	if _, err := growth.Grow(ctx, in); !errors.Is(err, context.Canceled) {
+	if err := grow(ctx, failingModel{context.Canceled}); !errors.Is(err, context.Canceled) {
 		t.Errorf("Grow with a cancelled context = %v, want context.Canceled", err)
 	}
 	st, err := store.ReadSnapshot(t.Context())

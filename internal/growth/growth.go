@@ -27,28 +27,19 @@ import (
 	"github.com/asheswook/topictree/internal/tree"
 )
 
-// Embedder embeds texts (bge-m3): one vector per text, in order.
-// *embed.Client satisfies it.
-type Embedder interface {
-	Embed(ctx context.Context, texts []string) ([][]float64, error)
+// Grower grows trees with a node embedder and a decision model. It is safe
+// for concurrent use by Grow calls on different workspaces.
+type Grower struct {
+	embed tree.EmbedFunc
+	model fncall.Model
+	// newID returns new node ids; nil means tree.NewUUID (tests set it).
+	newID func() string
 }
 
-// Input is one growth job.
-type Input struct {
-	// Workspace is the tree's workspace.
-	Workspace store.Workspace
-	Embedder  Embedder
-	Model     fncall.Model
-	// Memo is the rejected-pair and split/parent memo; Grow updates it in
-	// place and the caller persists it.
-	Memo map[string]int
-	// Snapshot is the current tree, as read from Workspace.
-	Snapshot tree.Snapshot
-	// UserMessageID and Sequence identify the exchange to grow.
-	UserMessageID string
-	Sequence      int
-	// NewID returns new node ids; nil means tree.NewUUID.
-	NewID func() string
+// New returns a Grower that embeds node texts (bge-m3) with embed and asks
+// its decisions to model. Both are required.
+func New(embed tree.EmbedFunc, model fncall.Model) *Grower {
+	return &Grower{embed: embed, model: model}
 }
 
 // Count is one counter of Result.Ops.
@@ -97,7 +88,8 @@ type sourceText struct{ exchange, text string }
 
 // run is upstream's Ctx.
 type run struct {
-	in    Input
+	g     *Grower
+	ws    store.Workspace
 	s     *tree.Snapshot
 	user  string
 	seq   int
@@ -112,17 +104,22 @@ type run struct {
 	memo  map[string]int
 }
 
-// Grow grows the tree with one exchange. Model and store errors other than
-// validation failures of optional steps end the job and are returned as they
-// are: a store error wrapping store.ErrStaleRevision means another writer
-// changed a node Grow read. When ctx ends, the error satisfies
-// errors.Is(err, ctx.Err()). Steps committed before an error stay committed.
-func Grow(ctx context.Context, in Input) (Result, error) {
-	s := tree.Clone(in.Snapshot)
+// Grow grows the tree of ws, whose current state is snapshot, with the
+// exchange of user message user at message sequence seq. memo is the
+// rejected-pair and split/parent memo; Grow updates it in place and the
+// caller persists it.
+//
+// Model and store errors other than validation failures of optional steps
+// end the job and are returned as they are: a store error wrapping
+// store.ErrStaleRevision means another writer changed a node Grow read. When
+// ctx ends, the error satisfies errors.Is(err, ctx.Err()). Steps committed
+// before an error stay committed.
+func (g *Grower) Grow(ctx context.Context, ws store.Workspace, snapshot tree.Snapshot, memo map[string]int, user string, seq int) (Result, error) {
+	s := tree.Clone(snapshot)
 	c := &run{
-		in: in, s: &s, user: in.UserMessageID, seq: in.Sequence, index: len(s.Processed),
+		g: g, ws: ws, s: &s, user: user, seq: seq, index: len(s.Processed),
 		texts: map[string]sourceText{}, ex: map[string]tree.ExchangeSource{}, vec: map[string][]float64{}, exVec: map[string][]float64{},
-		newID: in.NewID, memo: in.Memo,
+		newID: g.newID, memo: memo,
 	}
 	if c.newID == nil {
 		c.newID = tree.NewUUID
@@ -167,7 +164,7 @@ func (c *run) grow(ctx context.Context) (Result, error) {
 	}
 	userText := c.userText()
 	// Load stored node vectors once; missing or stale ones are refreshed lazily.
-	stored, err := c.in.Workspace.ReadVectors(ctx, nil)
+	stored, err := c.ws.ReadVectors(ctx, nil)
 	if err != nil {
 		return Result{}, err
 	}
@@ -296,7 +293,7 @@ func (c *run) loadSources(ctx context.Context, ids []string) error {
 		}
 	}
 	for i := 0; i < len(missing); i += 64 {
-		r, err := c.in.Workspace.ReadSources(ctx, missing[i:min(i+64, len(missing))])
+		r, err := c.ws.ReadSources(ctx, missing[i:min(i+64, len(missing))])
 		if err != nil {
 			return err
 		}
@@ -340,7 +337,7 @@ func (c *run) embed(ctx context.Context, texts []string) ([][]float64, error) {
 	for i, t := range texts {
 		cut[i] = jsstr.Slice(t, 0, 8000)
 	}
-	return c.in.Embedder.Embed(ctx, cut)
+	return c.g.embed(ctx, cut)
 }
 
 func (c *run) exchangeVecs(ctx context.Context, ids []string) ([][]float64, error) {
@@ -403,7 +400,7 @@ func (c *run) refreshVecs(ctx context.Context) error {
 		}
 		// upstream: client.embed(...).catch(() => undefined); a vector that
 		// is not stored is embedded again by the next refresh.
-		_, _ = c.in.Workspace.SetEmbeddings(ctx, items)
+		_, _ = c.ws.SetEmbeddings(ctx, items)
 		for _, b := range batch {
 			if n := tree.ByID(*c.s, b.NodeID); n != nil {
 				n.EmbeddedSHA256 = new(b.SHA256)
@@ -559,7 +556,7 @@ func ask[T any](ctx context.Context, c *run, spec fncall.Spec[T]) (T, error) {
 // decide asks one decision without counting it; it is safe to call from
 // concurrent jobs (runParallel counts them).
 func decide[T any](ctx context.Context, c *run, spec fncall.Spec[T]) (T, error) {
-	return fncall.Ask(ctx, c.in.Model, spec)
+	return fncall.Ask(ctx, c.g.model, spec)
 }
 
 // optional turns a validation failure of an optional step into a skip.
@@ -593,7 +590,7 @@ func (c *run) commit(ctx context.Context, name string, ops []tree.Op, expectIDs 
 			expected[id] = n.Revision
 		}
 	}
-	if _, err := c.in.Workspace.ApplyOps(ctx, tree.ApplyRequest{UserMessageID: c.user, Ops: ops, Expected: expected}); err != nil {
+	if _, err := c.ws.ApplyOps(ctx, tree.ApplyRequest{UserMessageID: c.user, Ops: ops, Expected: expected}); err != nil {
 		return false, err
 	}
 	*c.s = applied.State

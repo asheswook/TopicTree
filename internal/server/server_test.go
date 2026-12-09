@@ -14,6 +14,8 @@ import (
 
 	_ "modernc.org/sqlite"
 
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
@@ -75,8 +77,8 @@ func newFixtureJudge(t *testing.T, judge interface {
 	}
 	srv := &Server{Open: open, Token: token, MaxBody: 4096, Growth: true}
 	sup := &worker.Supervisor{Open: open, Queued: st.QueuedWorkspaces, New: func(string) *worker.Worker {
-		return &worker.Worker{Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judge, Busy: srv.Busy,
-			Model: scriptFor(user1)}
+		embed := scripted.Embedder{Vocab: []string{"kafka"}}.Embed
+		return &worker.Worker{Grower: growth.New(embed, scriptFor(user1)), Retriever: &retrieval.Retriever{Embed: embed, Judge: judge}, Busy: srv.Busy}
 	}}
 	srv.Workers = sup
 	return &fixture{path: path, srv: srv, store: w, h: srv.Handler(), workers: sup}

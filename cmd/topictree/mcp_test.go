@@ -12,6 +12,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 )
 
@@ -57,7 +58,7 @@ func callTool(t *testing.T, cs *mcp.ClientSession, name string, args map[string]
 }
 
 func TestMCP(t *testing.T) {
-	in := start(t, models{Embedder: scripted.Embedder{Vocab: []string{"kafka", "report"}}, Judge: judgeFunc(downJudge), Growth: growthModel()})
+	in := start(t, models{Embed: scripted.Embedder{Vocab: []string{"kafka", "report"}}.Embed, Judge: retrieval.JudgeFunc(downJudge), Growth: growthModel()})
 	var first struct {
 		UserMessageID string `json:"user_message_id"`
 	}

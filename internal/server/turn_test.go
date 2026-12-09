@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
@@ -37,7 +39,7 @@ func TestTurns(t *testing.T) {
 
 	// The worker's script keys on user1; this exchange has another id, so
 	// script it under that id too.
-	f.worker(t).Model = scriptFor(turn.UserMessageID)
+	f.worker(t).Grower = growth.New(scripted.Embedder{Vocab: []string{"kafka"}}.Embed, scriptFor(turn.UserMessageID))
 	if wait := f.worker(t).Step(ctx); wait != 0 {
 		t.Fatalf("Step = %v, want growth", wait)
 	}

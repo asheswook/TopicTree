@@ -18,6 +18,7 @@ import (
 	"github.com/asheswook/topictree/internal/clef"
 	"github.com/asheswook/topictree/internal/embed"
 	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/llm"
 	"github.com/asheswook/topictree/internal/postgres"
 	"github.com/asheswook/topictree/internal/retrieval"
@@ -28,17 +29,32 @@ import (
 	"github.com/asheswook/topictree/internal/worker"
 )
 
-// models are the model clients serve wires into the workers. Growth nil
-// means growth is disabled (recall only).
+// models are the model clients serve wires into the workers. Each may be
+// nil: no Embed means no dense search (and no growth), no Judge means judge
+// "none", no Growth means recall only, no Aux means no auxiliary model.
 type models struct {
-	Embedder worker.Embedder
-	Judge    retrieval.Judge
+	Embed tree.EmbedFunc
+	Judge retrieval.Judge
 	// JudgeConfidence is Judge's confidence gate.
 	JudgeConfidence float64
 	Growth          fncall.Model
-	Auxiliary       *retrieval.Auxiliary
+	Aux             fncall.Model
+	AuxTimeout      time.Duration
 	// Notes are printed at startup, one line each.
 	Notes []string
+}
+
+// grower is the growth of m, nil when growth is off.
+func (m models) grower() *growth.Grower {
+	if m.Growth == nil {
+		return nil
+	}
+	return growth.New(m.Embed, m.Growth)
+}
+
+// retriever is the recall of m.
+func (m models) retriever() *retrieval.Retriever {
+	return &retrieval.Retriever{Embed: m.Embed, Judge: m.Judge, Gate: m.JudgeConfidence, Aux: m.Aux, AuxTimeout: m.AuxTimeout}
 }
 
 // modelTimeout bounds one growth model call; the provider clients have no
@@ -50,9 +66,8 @@ func newModels(c config) (models, error) {
 	var m models
 	cf := c.CFAccount != "" && c.CFToken != ""
 	if cf {
-		m.Embedder = &embed.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}
+		m.Embed = (&embed.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}).Embed
 	} else {
-		m.Embedder = noEmbedder{}
 		m.Notes = append(m.Notes, "no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off")
 	}
 	judge, gate, err := newJudge(c, cf)
@@ -74,29 +89,25 @@ func newModels(c config) (models, error) {
 		aux.Model = c.AuxModel
 	}
 	auxClient := &http.Client{Timeout: aux.Timeout + 5*time.Second}
+	m.AuxTimeout = aux.Timeout
 	switch c.LLM {
 	case "openai":
 		m.Growth = &llm.OpenAI{APIKey: c.LLMKey, Model: c.LLMModel, Effort: c.LLMEffort, BaseURL: c.LLMBaseURL, HTTP: client}
-		m.Auxiliary = &retrieval.Auxiliary{Model: &llm.OpenAI{APIKey: c.LLMKey, Model: aux.Model, Effort: aux.Effort, BaseURL: c.LLMBaseURL, HTTP: auxClient}, Timeout: aux.Timeout}
+		m.Aux = &llm.OpenAI{APIKey: c.LLMKey, Model: aux.Model, Effort: aux.Effort, BaseURL: c.LLMBaseURL, HTTP: auxClient}
 	case "anthropic":
 		m.Growth = &llm.Anthropic{APIKey: c.LLMKey, Model: c.LLMModel, BaseURL: c.LLMBaseURL, HTTP: client}
-		m.Auxiliary = &retrieval.Auxiliary{Model: &llm.Anthropic{APIKey: c.LLMKey, Model: aux.Model, BaseURL: c.LLMBaseURL, HTTP: auxClient}, Timeout: aux.Timeout}
+		m.Aux = &llm.Anthropic{APIKey: c.LLMKey, Model: aux.Model, BaseURL: c.LLMBaseURL, HTTP: auxClient}
 	}
 	m.Notes = append(m.Notes, fmt.Sprintf("growth: %s %s; recall auxiliary: %s", c.LLM, c.LLMModel, aux.Model))
 	return m, nil
 }
 
-// errNoEmbedder makes dense search fall through to keyword ranking.
-var errNoEmbedder = fmt.Errorf("%w: no Workers AI credentials", embed.ErrUnavailable)
-
-type noEmbedder struct{}
-
-func (noEmbedder) Embed(context.Context, []string) ([][]float64, error) { return nil, errNoEmbedder }
-
 // newJudge returns the recall judge named by --judge and its confidence
 // gate: --judge-confidence if set, else the judge's own default. Gates are
-// judge-specific (docs/JUDGES.md). A new judge, such as Jev, is a client
-// satisfying retrieval.Judge plus one case here.
+// judge-specific (docs/JUDGES.md). Judge "none", and Clef without Workers AI
+// credentials, is an untyped nil: recall then decides by the auxiliary
+// model, then RRF. A new judge, such as Jev, is a client satisfying
+// retrieval.Judge plus one case here.
 //
 //nolint:ireturn // picks the judge named in the configuration
 func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
@@ -109,20 +120,13 @@ func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
 	switch c.Judge {
 	case "clef":
 		if !cf {
-			return noJudge{}, 0, nil // reported with the missing credentials
+			return nil, 0, nil // reported with the missing credentials
 		}
 		return &clef.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeoutMS * time.Millisecond}}, gate(tree.ClefConfidence), nil
 	case "none":
-		return noJudge{}, 0, nil
+		return nil, 0, nil
 	}
 	return nil, 0, fmt.Errorf("topictree serve: --judge %q: want clef or none", c.Judge)
-}
-
-// noJudge is judge "none": recall decides by the auxiliary model, then RRF.
-type noJudge struct{}
-
-func (noJudge) Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, error) {
-	return tree.ClefRaw{}, errors.New("judge: none")
 }
 
 // db is an open store as serve uses it: the per-workspace handle, the
@@ -190,13 +194,14 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 		return err
 	}
 	closeStore := st.close
+	grower, retriever := m.grower(), m.retriever()
 	srv := &server.Server{Open: st.open, Token: cfg.Token, MaxBody: cfg.MaxBody, Growth: m.Growth != nil, Log: log}
 	workers := &worker.Supervisor{
 		Open:   st.open,
 		Queued: st.queued,
 		Log:    log,
 		New: func(workspace string) *worker.Worker {
-			return &worker.Worker{Embedder: m.Embedder, Model: m.Growth, Judge: m.Judge, JudgeConfidence: m.JudgeConfidence, Auxiliary: m.Auxiliary, Busy: srv.Busy, Log: log.With("workspace", workspace)}
+			return &worker.Worker{Grower: grower, Retriever: retriever, Busy: srv.Busy, Log: log.With("workspace", workspace)}
 		},
 	}
 	srv.Workers = workers

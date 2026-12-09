@@ -19,6 +19,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/deliver"
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/tree"
 )
@@ -311,7 +312,7 @@ func TestFitChars(t *testing.T) {
 // exchange, within Claude's budget. Stop fires twice (a continuation), and a
 // StopFailure-like event with no prompt id is ignored.
 func TestHookEndToEnd(t *testing.T) {
-	in := start(t, models{Embedder: scripted.Embedder{Vocab: []string{"kafka"}}, Judge: judgeFunc(downJudge), Growth: growthModel()})
+	in := start(t, models{Embed: scripted.Embedder{Vocab: []string{"kafka"}}.Embed, Judge: retrieval.JudgeFunc(downJudge), Growth: growthModel()})
 	env := hookEnv(t, in.url)
 	env["TOPICTREE_TOKEN"] = token
 	for k, v := range env {

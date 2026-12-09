@@ -8,6 +8,8 @@ import (
 	"testing/synctest"
 	"time"
 
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/tree"
@@ -44,7 +46,7 @@ func TestSupervisor(t *testing.T) {
 		maps.Copy(script, defaults)
 		model := &scripted.Model{Script: script}
 		sup := &Supervisor{Open: bridge(st), Queued: st.QueuedWorkspaces, New: func(string) *Worker {
-			return &Worker{Embedder: scripted.Embedder{}, Judge: failingJudge{}, Model: model}
+			return &Worker{Grower: growth.New(scripted.Embedder{}.Embed, model), Retriever: &retrieval.Retriever{Judge: failingJudge{}}}
 		}}
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)
@@ -114,7 +116,7 @@ func TestSupervisorCancelReleases(t *testing.T) {
 			return ctx.Err()
 		}}
 		sup := &Supervisor{Open: bridge(st), Queued: st.QueuedWorkspaces, New: func(string) *Worker {
-			return &Worker{Embedder: scripted.Embedder{}, Judge: failingJudge{}, Model: model}
+			return &Worker{Grower: growth.New(scripted.Embedder{}.Embed, model), Retriever: &retrieval.Retriever{Judge: failingJudge{}}}
 		}}
 		runCtx, cancel := context.WithCancel(ctx)
 		done := make(chan error)

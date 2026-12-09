@@ -53,14 +53,15 @@ disappears: each `TreeClient` method maps to a store or model call.
 
 Judge: `retrieval` consumes `Judge(ctx, tree.ClefRequest) (tree.ClefRaw, error)` (raw answer: `Choice`,
 `Confidence`, `Probabilities`, `MS`; no confidence gate). `clef.Client` is one implementation, Jev another later. The
-gate is the judge's and is passed in `retrieval.Input.JudgeConfidence` (0: `tree.ClefConfidence`); docs/JUDGES.md.
+gate is the judge's and is `retrieval.Retriever.Gate` (0: `tree.ClefConfidence`); docs/JUDGES.md. A nil `Judge`
+is judge "none": `clef_error` is `"judge: none"`.
 
 Upstream TreeClient → Go: `sources` → `ReadSources`; `vectors` → `ReadVectors(nil)`; `embedTexts` →
-`Embedder.Embed` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
+`tree.EmbedFunc` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
 vectors growth already computed (upstream's route embedded the same text again); `apply` → `ApplyOps`; `search`
 → `Embed(query[:12000])` + `DenseSearch(…, 48)`; `clef` → `Judge`; `snapshot`/`snapshotSince` → `ReadSnapshot`
 / `TreeVersion` + `ReadSnapshot`; queue routes → `ClaimNext`/`Finish`/`Fail`. Growth's model is any
-`fncall.Model`; UUIDs come from `growth.Input.NewID` (default `tree.NewUUID`). Tree core keeps
+`fncall.Model`; node ids are `tree.NewUUID` (tests set a counter). Tree core keeps
 `ClefCandidates`, `ClefCandidateText`, `ClefChoiceIDs`, `SelectNodes` (they are about tree options, not Clef wire).
 
 Goldens live in `<package>/testdata/*.json`, produced by `bun parity/gen.ts` (see `parity/README.md`). Never edit

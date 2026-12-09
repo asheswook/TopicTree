@@ -14,6 +14,8 @@ import (
 	"time"
 
 	"github.com/asheswook/topictree/internal/fncall"
+	"github.com/asheswook/topictree/internal/growth"
+	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
@@ -84,7 +86,8 @@ var defaults = map[string][]string{
 }
 
 func newWorker(s store.Workspace, model fncall.Model) *Worker {
-	return &Worker{Workspace: s, Embedder: scripted.Embedder{Vocab: []string{"kafka", "보고서"}}, Judge: failingJudge{}, Model: model, newID: scripted.IDs()}
+	embed := scripted.Embedder{Vocab: []string{"kafka", "보고서"}}.Embed
+	return &Worker{Workspace: s, Grower: growth.New(embed, model), Retriever: &retrieval.Retriever{Embed: embed, Judge: failingJudge{}}}
 }
 
 func TestStepGrowsAndFinishes(t *testing.T) {

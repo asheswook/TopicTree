@@ -15,7 +15,7 @@ The judge is the fast path; the gate decides how often it is trusted alone.
 | `none` | `noJudge` in `cmd/topictree` (always fails) | — | implemented; the auxiliary model, then RRF, decide |
 | `jev` | — | to be calibrated | **extension point, not implemented** |
 
-`--judge-confidence` (env `TOPICTREE_JUDGE_CONFIDENCE`, config key `judge-confidence`) overrides the gate of the chosen judge; 0 (the default) means that judge's own default. The gate is passed to `retrieval.Input.JudgeConfidence` (through `worker.Worker.JudgeConfidence`); retrieval does not read the package constant, except that a zero gate falls back to `tree.ClefConfidence` so the upstream parity cases run unchanged with the Clef default.
+`--judge-confidence` (env `TOPICTREE_JUDGE_CONFIDENCE`, config key `judge-confidence`) overrides the gate of the chosen judge; 0 (the default) means that judge's own default. The gate is `retrieval.Retriever.Gate`; retrieval does not read the package constant, except that a zero gate falls back to `tree.ClefConfidence` so the upstream parity cases run unchanged with the Clef default.
 
 `Timing` keeps upstream's field names (`clef_ms`, `clef_confidence`, `clef_error`) and `decided_by: "clef"` for whichever judge is configured, so recorded timings stay comparable with upstream.
 

@@ -32,24 +32,15 @@ const (
 	Tick = time.Second
 )
 
-// Embedder embeds texts; *embed.Client satisfies it.
-type Embedder interface {
-	Embed(ctx context.Context, texts []string) ([][]float64, error)
-}
-
 // Worker grows one workspace's tree. Set the fields, then call Run. Run may
 // be called again after it returned, but not concurrently with itself.
 // Reference may be called concurrently with Run.
 type Worker struct {
 	Workspace store.Workspace
-	Embedder  Embedder
-	// Model makes growth decisions.
-	Model fncall.Model
-	// Judge, JudgeConfidence (its gate; 0 means Clef's upstream gate) and
-	// Auxiliary serve Reference; Auxiliary may be nil.
-	Judge           retrieval.Judge
-	JudgeConfidence float64
-	Auxiliary       *retrieval.Auxiliary
+	// Grower grows the claimed exchanges.
+	Grower *growth.Grower
+	// Retriever serves Reference.
+	Retriever *retrieval.Retriever
 	// Busy, if set, reports that a conversation is being answered; growth
 	// then waits so question-time retrieval never queues behind tree writes.
 	Busy func() bool
@@ -69,8 +60,6 @@ type Worker struct {
 	// (upstream saveMemo); an error fails the queue item.
 	SaveMemo func(ctx context.Context, memo map[string]int) error
 
-	// newID, if set, replaces tree.NewUUID for node ids (tests).
-	newID     func() string
 	cacheOnce sync.Once
 }
 
@@ -199,10 +188,7 @@ func (w *Worker) grow(ctx context.Context, item store.QueueItem) (growth.Result,
 		if err != nil {
 			return growth.Result{}, err
 		}
-		r, err := growth.Grow(ctx, growth.Input{
-			Workspace: w.Workspace, Embedder: w.Embedder, Model: w.Model,
-			Memo: memo, Snapshot: s, UserMessageID: item.UserMessageID, Sequence: item.Sequence, NewID: w.newID,
-		})
+		r, err := w.Grower.Grow(ctx, w.Workspace, s, memo, item.UserMessageID, item.Sequence)
 		if err != nil && attempt == 0 && errors.Is(err, store.ErrStaleRevision) {
 			continue
 		}
@@ -222,11 +208,7 @@ func (w *Worker) grow(ctx context.Context, item store.QueueItem) (growth.Result,
 // failure, which is logged). maxBytes 0 means the default budget. It returns
 // an error only when ctx ended.
 func (w *Worker) Reference(ctx context.Context, query, messageID string, maxBytes int) (*retrieval.Result, error) {
-	r, err := retrieval.Retrieve(ctx, retrieval.Input{
-		Workspace: w.Workspace, Embedder: w.Embedder, Judge: w.Judge, JudgeConfidence: w.JudgeConfidence,
-		Query: query, MessageID: messageID, Auxiliary: w.Auxiliary, MaxBytes: maxBytes,
-		Snapshot: w.cache().Get,
-	})
+	r, err := w.Retriever.Retrieve(ctx, w.Workspace, w.cache().Get, retrieval.Query{Text: query, MessageID: messageID, MaxBytes: maxBytes})
 	if err != nil {
 		if ctx.Err() != nil {
 			return nil, err

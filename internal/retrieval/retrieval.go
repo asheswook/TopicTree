@@ -38,11 +38,6 @@ const (
 	ExchangeEvidenceChars = 2_400
 )
 
-// Embedder embeds texts; *embed.Client satisfies it.
-type Embedder interface {
-	Embed(ctx context.Context, texts []string) ([][]float64, error)
-}
-
 // Judge picks one candidate option ("context_N") or "uncertain" and reports
 // its confidence (upstream rawClef, no confidence gate). *clef.Client
 // satisfies it; docs/JUDGES.md is the contract every judge meets.
@@ -50,33 +45,46 @@ type Judge interface {
 	Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw, error)
 }
 
-// Auxiliary is the small language model asked in parallel with the judge.
-type Auxiliary struct {
-	Model   fncall.Model
-	Timeout time.Duration
+// JudgeFunc adapts a function to Judge.
+type JudgeFunc func(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw, error)
+
+// Judge calls f.
+func (f JudgeFunc) Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRaw, error) {
+	return f(ctx, req)
 }
 
-// Input is one retrieval.
-type Input struct {
-	Workspace store.Workspace
-	Embedder  Embedder
-	Judge     Judge
-	// JudgeConfidence is the gate: the judge decides alone when its
-	// confidence is at or above it and it chose a candidate. Gates are
+// errNoJudge is the judge error recorded in Timing.ClefError when Retriever
+// has no Judge (it was judge "none"'s error before Judge could be nil).
+var errNoJudge = errors.New("judge: none")
+
+// Retriever answers recalls. Every field is optional; the zero Retriever
+// ranks by keywords alone and decides by RRF. It is safe for concurrent use.
+type Retriever struct {
+	// Embed embeds the query for dense search; nil skips dense search.
+	Embed tree.EmbedFunc
+	// Judge is asked first; nil means no judge, recorded as the judge error
+	// "judge: none".
+	Judge Judge
+	// Gate is the judge's confidence gate: it decides alone when its
+	// confidence is at or above Gate and it chose a candidate. Gates are
 	// judge-specific (docs/JUDGES.md); 0 means tree.ClefConfidence, Clef's
 	// upstream gate.
-	JudgeConfidence float64
-	Query           string
-	MessageID       string
-	// Auxiliary is nil when no auxiliary model is available.
-	Auxiliary *Auxiliary
-	// MaxBytes is the combined reference budget; 0 means
-	// deliver.TreeCombinedMaxBytes. The evidence budget is at most
-	// TreeEvidenceMaxBytes.
-	MaxBytes int
-	// Snapshot, if set, supplies the tree (for example from a cache);
-	// otherwise Workspace.ReadSnapshot is used.
-	Snapshot func(ctx context.Context) (tree.Snapshot, error)
+	Gate float64
+	// Aux is the small language model asked in parallel with the judge; nil
+	// means none.
+	Aux fncall.Model
+	// AuxTimeout bounds one Aux decision; 0 means tree.AuxTimeoutMS.
+	AuxTimeout time.Duration
+}
+
+// Query is one recall: the question and the id of the user message it
+// answers (echoed in the packet). MaxBytes is the combined reference budget;
+// 0 means deliver.TreeCombinedMaxBytes. The evidence budget is at most
+// TreeEvidenceMaxBytes.
+type Query struct {
+	Text      string
+	MessageID string
+	MaxBytes  int
 }
 
 // Timing reports where a retrieval spent its time (milliseconds, rounded).
@@ -131,12 +139,12 @@ type turn struct {
 
 // recentTurns returns the user and assistant texts of the last two
 // exchanges.
-func recentTurns(ctx context.Context, in Input, s tree.Snapshot) ([]turn, error) {
+func recentTurns(ctx context.Context, ws store.Workspace, s tree.Snapshot) ([]turn, error) {
 	ids := s.Processed[max(0, len(s.Processed)-2):]
 	if len(ids) == 0 {
 		return []turn{}, nil
 	}
-	src, err := in.Workspace.ReadSources(ctx, ids)
+	src, err := ws.ReadSources(ctx, ids)
 	if err != nil {
 		return nil, err
 	}
@@ -221,14 +229,14 @@ func (d *docs) missing(ids []string) []string {
 
 // fetch loads the evidence of ids not loaded yet, 64 per request, all
 // requests at once.
-func (d *docs) fetch(ctx context.Context, in Input, ids []string) error {
+func (d *docs) fetch(ctx context.Context, ws store.Workspace, ids []string) error {
 	missing := d.missing(ids)
 	var wg sync.WaitGroup
 	errs := make([]error, (len(missing)+63)/64)
 	for i := range errs {
 		batch := missing[i*64 : min(len(missing), i*64+64)]
 		wg.Go(func() {
-			src, err := in.Workspace.ReadSources(ctx, batch)
+			src, err := ws.ReadSources(ctx, batch)
 			if err != nil {
 				errs[i] = err
 				return
@@ -246,18 +254,20 @@ func (d *docs) fetch(ctx context.Context, in Input, ids []string) error {
 	return errors.Join(errs...)
 }
 
-// Retrieve returns the evidence packet for the query, or nil when the tree
-// cannot serve this turn (empty tree or no candidate). Judge and auxiliary
-// model failures fall through to the RRF choice; store failures other than
-// dense search and recent turns are returned.
-func Retrieve(ctx context.Context, in Input) (*Result, error) {
+// Retrieve returns the evidence packet of ws's tree for q, or nil when the
+// tree cannot serve this turn (empty tree or no candidate). snapshot, if not
+// nil, supplies the tree (for example from a cache); otherwise
+// ws.ReadSnapshot is used. Judge and auxiliary model failures fall through to
+// the RRF choice; store failures other than dense search and recent turns are
+// returned.
+func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot func(context.Context) (tree.Snapshot, error), q Query) (*Result, error) {
 	started := time.Now()
 	var s tree.Snapshot
 	var err error
-	if in.Snapshot != nil {
-		s, err = in.Snapshot(ctx)
+	if snapshot != nil {
+		s, err = snapshot(ctx)
 	} else {
-		s, err = in.Workspace.ReadSnapshot(ctx)
+		s, err = ws.ReadSnapshot(ctx)
 	}
 	if err != nil {
 		return nil, err
@@ -267,17 +277,17 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 		return nil, nil
 	}
 	searchStart := time.Now()
-	keyword := tree.KeywordRank(s, in.Query)
+	keyword := tree.KeywordRank(s, q.Text)
 	var dense []tree.SearchHit
 	var recent []turn
 	var wg sync.WaitGroup
 	wg.Go(func() {
 		// upstream: .catch(() => [])
-		dense, _ = search(ctx, in)
+		dense, _ = r.search(ctx, ws, q.Text)
 	})
 	wg.Go(func() {
 		var err error
-		if recent, err = recentTurns(ctx, in, s); err != nil {
+		if recent, err = recentTurns(ctx, ws, s); err != nil {
 			recent = []turn{} // upstream: .catch(() => [])
 		}
 	})
@@ -306,13 +316,13 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 				real = append(real, id)
 			}
 		}
-		order := deliver.OrderV3(s, ids, in.Query, map[string]string{}, 48)
+		order := deliver.OrderV3(s, ids, q.Text, map[string]string{}, 48)
 		return tree.Unique(slices.Concat(real[max(0, len(real)-120):], order.IDs, order.Rules))
 	}
 	selectStart := time.Now()
 	var prefetch sync.WaitGroup
 	prefetch.Go(func() {
-		_ = d.fetch(ctx, in, memberIDsOf(top[:min(3, len(top))])) // upstream: .catch(() => undefined)
+		_ = d.fetch(ctx, ws, memberIDsOf(top[:min(3, len(top))])) // upstream: .catch(() => undefined)
 	})
 	defer prefetch.Wait()
 	clefIDs, auxIDs := top[:min(ClefCandidates, len(top))], top[:min(AuxCandidates, len(top))]
@@ -326,22 +336,25 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 		ok  bool
 	}
 	auxDone := make(chan auxResult, 1)
-	if in.Auxiliary != nil {
-		aux := *in.Auxiliary
+	if r.Aux != nil {
+		timeout := r.AuxTimeout
+		if timeout == 0 {
+			timeout = tree.AuxTimeoutMS * time.Millisecond
+		}
 		go func() {
 			t := time.Now()
-			ids, ok := askAux(auxCtx, aux, in.Query, recent, s, auxIDs)
+			ids, ok := askAux(auxCtx, r.Aux, timeout, q.Text, recent, s, auxIDs)
 			timing.AuxMS = new(ms(elapsed(t)))
 			auxDone <- auxResult{ids, ok}
 		}()
 	} else {
 		auxDone <- auxResult{}
 	}
-	gate := in.JudgeConfidence
+	gate := r.Gate
 	if gate == 0 {
 		gate = tree.ClefConfidence
 	}
-	clef := judge(ctx, in, recent, candidates, clefIDs, &timing)
+	clef := r.judge(ctx, q.Text, recent, candidates, clefIDs, &timing)
 	confident := clef != nil && clef.Confidence >= gate && len(clef.IDs) > 0
 	if confident {
 		cancelAux()
@@ -358,16 +371,16 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 	selectMS := elapsed(selectStart)
 	sourcesStart := time.Now()
 	prefetch.Wait()
-	if err := d.fetch(ctx, in, memberIDsOf(selection.IDs)); err != nil {
+	if err := d.fetch(ctx, ws, memberIDsOf(selection.IDs)); err != nil {
 		return nil, err
 	}
 	sourcesMS := elapsed(sourcesStart)
 	budget := deliver.TreeCombinedMaxBytes
-	if in.MaxBytes != 0 {
-		budget = in.MaxBytes
+	if q.MaxBytes != 0 {
+		budget = q.MaxBytes
 	}
 	budget = min(budget, TreeEvidenceMaxBytes)
-	packet, err := deliver.TreeDeliveryPacket(s, selection.IDs, in.Query, d.text, deliver.DeliveryOptions{MessageID: in.MessageID, Selection: selection.Source, CombinedMaxBytes: &budget})
+	packet, err := deliver.TreeDeliveryPacket(s, selection.IDs, q.Text, d.text, deliver.DeliveryOptions{MessageID: q.MessageID, Selection: selection.Source, CombinedMaxBytes: &budget})
 	if err != nil {
 		return nil, err
 	}
@@ -379,29 +392,37 @@ func Retrieve(ctx context.Context, in Input) (*Result, error) {
 }
 
 // search is the dense search route: embed the query (cut to 12000 UTF-16
-// units) and return the tree.SearchLimit nearest nodes.
-func search(ctx context.Context, in Input) ([]tree.SearchHit, error) {
-	text := jsstr.Slice(in.Query, 0, 12000)
+// units) and return the tree.SearchLimit nearest nodes. Without Embed it
+// finds nothing.
+func (r *Retriever) search(ctx context.Context, ws store.Workspace, query string) ([]tree.SearchHit, error) {
+	if r.Embed == nil {
+		return nil, nil
+	}
+	text := jsstr.Slice(query, 0, 12000)
 	if text == "" {
 		// upstream: SearchRequest requires a non-empty text (400).
 		return nil, errors.New("retrieval: empty search text")
 	}
-	vs, err := in.Embedder.Embed(ctx, []string{text})
+	vs, err := r.Embed(ctx, []string{text})
 	if err != nil {
 		return nil, err
 	}
 	if len(vs) != 1 {
 		return nil, fmt.Errorf("retrieval: embedder returned %d vectors for 1 text", len(vs))
 	}
-	return in.Workspace.DenseSearch(ctx, vs[0], tree.SearchLimit)
+	return ws.DenseSearch(ctx, vs[0], tree.SearchLimit)
 }
 
-func judge(ctx context.Context, in Input, recent []turn, candidates []tree.ClefCandidate, ids []string, timing *Timing) *tree.ClefPick {
+func (r *Retriever) judge(ctx context.Context, query string, recent []turn, candidates []tree.ClefCandidate, ids []string, timing *Timing) *tree.ClefPick {
 	turns := []tree.Turn{}
 	for _, t := range recent[max(0, len(recent)-4):] {
 		turns = append(turns, tree.Turn{Role: t.Role, Text: jsstr.Slice(t.Text, 0, 600)})
 	}
-	raw, err := in.Judge.Judge(ctx, tree.ClefRequest{Incoming: jsstr.Slice(in.Query, 0, 4000), RecentTurns: turns, Candidates: candidates})
+	var raw tree.ClefRaw
+	err := errNoJudge
+	if r.Judge != nil {
+		raw, err = r.Judge.Judge(ctx, tree.ClefRequest{Incoming: jsstr.Slice(query, 0, 4000), RecentTurns: turns, Candidates: candidates})
+	}
 	if err != nil {
 		timing.ClefError = new(jsstr.Slice(err.Error(), 0, 160))
 		return nil
@@ -412,8 +433,8 @@ func judge(ctx context.Context, in Input, recent []turn, candidates []tree.ClefC
 
 // askAux asks the auxiliary model (two rounds, its own timeout). ok is false
 // when it failed, timed out or was cancelled.
-func askAux(ctx context.Context, aux Auxiliary, query string, recent []turn, s tree.Snapshot, ids []string) ([]string, bool) {
-	ctx, cancel := context.WithTimeout(ctx, aux.Timeout)
+func askAux(ctx context.Context, model fncall.Model, timeout time.Duration, query string, recent []turn, s tree.Snapshot, ids []string) ([]string, bool) {
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	turns := make([]turn, len(recent))
 	for i, t := range recent {
@@ -425,7 +446,7 @@ func askAux(ctx context.Context, aux Auxiliary, query string, recent []turn, s t
 			views = append(views, v)
 		}
 	}
-	v, err := fncall.Ask(ctx, aux.Model, fncall.Spec[tree.TreeSelection]{
+	v, err := fncall.Ask(ctx, model, fncall.Spec[tree.TreeSelection]{
 		Name: "tree_select", Schema: SelectionSchema, Instruction: SelectInstruction, Rounds: 2,
 		Data: selectData{jsstr.Slice(query, 0, 4000), turns, views},
 		Check: func(v tree.TreeSelection) error {
