@@ -39,8 +39,8 @@ func TestTurns(t *testing.T) {
 
 	// The worker's script keys on user1; this exchange has another id, so
 	// script it under that id too.
-	f.worker(t).Grower = growth.New(scripted.Embedder{Vocab: []string{"kafka"}}.Embed, scriptFor(turn.UserMessageID))
-	if wait := f.worker(t).Step(ctx); wait != 0 {
+	f.srv.Grower = growth.New(scripted.Embedder{Vocab: []string{"kafka"}}.Embed, scriptFor(turn.UserMessageID))
+	if wait := f.step(t); wait != 0 {
 		t.Fatalf("Step = %v, want growth", wait)
 	}
 	w = f.do(ctx, "PUT", reply, `{"text":"late"}`)

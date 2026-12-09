@@ -26,10 +26,9 @@ import (
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
-	"github.com/asheswook/topictree/internal/worker"
 )
 
-// models are the model clients serve wires into the workers. Each may be
+// models are the model clients serve wires into the server. Each may be
 // nil: no Embed means no dense search (and no growth), no Judge means judge
 // "none", no Growth means recall only, no Aux means no auxiliary model.
 type models struct {
@@ -179,9 +178,9 @@ func openStore(ctx context.Context, dsn string) (db, error) {
 	return db{}, fmt.Errorf("--db %q: want sqlite:///path or postgres://", dsn)
 }
 
-// serve runs the API and the growth workers until ctx ends, then shuts down
-// within cfg.ShutdownTimeout (invariant 6): the listener closes and the
-// workers are cancelled (their claims released), requests in flight get what
+// serve runs the API and the growth loop until ctx ends, then shuts down
+// within cfg.ShutdownTimeout (invariant 6): the listener closes and
+// growth is cancelled (its claims released), requests in flight get what
 // is left of the timeout, then the store is closed. Whatever has not
 // finished at the deadline is abandoned: requests are cancelled and their
 // connections closed, and serve returns without waiting for the store to
@@ -194,17 +193,12 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 		return err
 	}
 	closeStore := st.close
-	grower, retriever := m.grower(), m.retriever()
-	srv := &server.Server{Open: st.open, Token: cfg.Token, MaxBody: cfg.MaxBody, Growth: m.Growth != nil, Log: log}
-	workers := &worker.Supervisor{
-		Open:   st.open,
-		Queued: st.queued,
-		Log:    log,
-		New: func(workspace string) *worker.Worker {
-			return &worker.Worker{Grower: grower, Retriever: retriever, Busy: srv.Busy, Log: log.With("workspace", workspace)}
-		},
+	srv, err := server.New(st.open, st.queued, cfg.Token)
+	if err != nil {
+		closeStore()
+		return err
 	}
-	srv.Workers = workers
+	srv.Grower, srv.Retriever, srv.MaxBody, srv.Log = m.grower(), m.retriever(), cfg.MaxBody, log
 
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
@@ -231,9 +225,7 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 	}
 
 	g, gctx := errgroup.WithContext(ctx)
-	if m.Growth != nil {
-		g.Go(func() error { return workers.Run(gctx) })
-	}
+	g.Go(func() error { return srv.Run(gctx) })
 	g.Go(func() error {
 		if err := hs.Serve(ln); !errors.Is(err, http.ErrServerClosed) {
 			return err
@@ -245,7 +237,7 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 
 	select {
 	case err := <-done:
-		// The listener failed before any signal; the workers have stopped.
+		// The listener failed before any signal; growth has stopped.
 		closeStore()
 		return err
 	case <-ctx.Done():

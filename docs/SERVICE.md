@@ -33,9 +33,9 @@ This phase builds the resident process that runs a knowledge tree for coding age
   - No Workers AI credentials: no dense search (keyword BM25 only) and no Clef; growth is off as well, because growth needs embeddings.
   - No `-llm`: recall only. Exchanges are still stored and queued, so a later start with a model grows them in order.
 - `serve` follows guide concurrency shape 2. Inside `run`:
-  - `http.Server.Serve` and the worker supervisor (`worker.Supervisor.Run`) run under an errgroup. The supervisor starts one drain goroutine per workspace with open queue items (found at start, then every 30 s poll, and at once when an exchange or a requeue wakes it). A drain runs that workspace's `worker.Worker` step by step and ends when a claim finds nothing runnable. Every drain is awaited by `Supervisor.Run`.
-  - On SIGINT or SIGTERM: the listener closes, the workers are cancelled (a growth step cut short releases its claim, so the item is retried in 60 s instead of after the 10 min lease), `Shutdown` lets requests in flight run until the timeout, and then the store is closed. The whole sequence shares one deadline (`-shutdown-timeout`). Past it, requests are cancelled and their connections closed, and `run` returns without waiting further (invariant 6). Nothing committed is lost; an interrupted growth step is retried from the queue.
-- Growth yields to question time (upstream `busy()`). The server counts recall requests in flight, and every worker's `Busy` reads that count, so no worker claims while any recall runs. A claim already in progress finishes.
+  - `http.Server.Serve` and the growth loop (`server.Server.Run`) run under an errgroup. `Run` starts one drain goroutine per workspace with open queue items (found at start, then every 30 s poll, and at once when an exchange or a requeue wakes it). A drain grows that workspace's queue step by step and ends when a claim finds nothing runnable. Every drain is awaited by `Run`. Without a growth model `Run` returns at once.
+  - On SIGINT or SIGTERM: the listener closes, growth is cancelled (a growth step cut short releases its claim, so the item is retried in 60 s instead of after the 10 min lease), `Shutdown` lets requests in flight run until the timeout, and then the store is closed. The whole sequence shares one deadline (`-shutdown-timeout`). Past it, requests are cancelled and their connections closed, and `run` returns without waiting further (invariant 6). Nothing committed is lost; an interrupted growth step is retried from the queue.
+- Growth yields to question time (upstream `busy()`). The server counts recalls in flight, and no growth step claims while any recall runs. A claim already in progress finishes.
 - The growth memo is persisted per workspace in the store (`knowledge_tree_memo`, `ReadMemo`/`SaveMemo`).
 
 ## Identity
@@ -121,8 +121,7 @@ Service examples (not installed): `deploy/dev.topictree.serve.plist` (launchd) a
 ## Code
 
 - `cmd/topictree`: `run`, flag and config parsing (`config.go`), and model and store wiring plus the shutdown sequence (`serve.go`).
-- `internal/server`: routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, and the recall busy counter. Handlers call the store and the workers directly; there is no service layer.
-- `internal/worker`: `Supervisor` (per-workspace drains, `Wake`, memo through the store) next to `Worker`.
+- `internal/server`: `server.New(open, queued, token)`, routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, the recall-in-flight counter, and the growth loop `Run` (per-workspace drains, wakes, the snapshot cache, memo through the store). Handlers call the workspace handle, the `growth.Grower` and the `retrieval.Retriever` directly; there is no service layer.
 - Stores (both, same contract in `internal/store/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
 
 ## Behaviour carried over from upstream

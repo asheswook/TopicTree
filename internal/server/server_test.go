@@ -11,6 +11,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	_ "modernc.org/sqlite"
 
@@ -20,7 +21,6 @@ import (
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
-	"github.com/asheswook/topictree/internal/worker"
 )
 
 const (
@@ -47,16 +47,26 @@ func (j blockingJudge) Judge(ctx context.Context, _ tree.ClefRequest) (tree.Clef
 }
 
 type fixture struct {
-	path    string
-	srv     *Server
-	store   *sqlite.Workspace
-	h       http.Handler
-	workers *worker.Supervisor
+	path  string
+	srv   *Server
+	store *sqlite.Workspace
+	h     http.Handler
 }
 
-func newFixtureJudge(t *testing.T, judge interface {
-	Judge(context.Context, tree.ClefRequest) (tree.ClefRaw, error)
-}) *fixture {
+// bridge is the func main passes for opening workspaces of st.
+func bridge(st *sqlite.Store) func(string) (store.Workspace, error) {
+	return func(id string) (store.Workspace, error) {
+		w, err := st.Workspace(id)
+		if err != nil {
+			return nil, err
+		}
+		return w, nil
+	}
+}
+
+// newServer opens a fresh store and returns a server on it with no optional
+// dependency set.
+func newServer(t *testing.T) (*Server, *sqlite.Store, string) {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "topictree.db")
 	st, err := sqlite.Open(t.Context(), path)
@@ -64,24 +74,28 @@ func newFixtureJudge(t *testing.T, judge interface {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { st.Close() })
-	open := func(id string) (store.Workspace, error) {
-		w, err := st.Workspace(id)
-		if err != nil {
-			return nil, err
-		}
-		return w, nil
+	srv, err := New(bridge(st), st.QueuedWorkspaces, token)
+	if err != nil {
+		t.Fatal(err)
 	}
+	return srv, st, path
+}
+
+// newFixtureJudge is a server whose recall asks judge and whose growth files
+// user1's exchange under "Kafka 클러스터". Growth runs only when a test
+// steps it.
+func newFixtureJudge(t *testing.T, judge retrieval.Judge) *fixture {
+	t.Helper()
+	srv, st, path := newServer(t)
+	embed := scripted.Embedder{Vocab: []string{"kafka"}}.Embed
+	srv.Grower = growth.New(embed, scriptFor(user1))
+	srv.Retriever = &retrieval.Retriever{Embed: embed, Judge: judge}
+	srv.MaxBody = 4096
 	w, err := st.Workspace(workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	srv := &Server{Open: open, Token: token, MaxBody: 4096, Growth: true}
-	sup := &worker.Supervisor{Open: open, Queued: st.QueuedWorkspaces, New: func(string) *worker.Worker {
-		embed := scripted.Embedder{Vocab: []string{"kafka"}}.Embed
-		return &worker.Worker{Grower: growth.New(embed, scriptFor(user1)), Retriever: &retrieval.Retriever{Embed: embed, Judge: judge}, Busy: srv.Busy}
-	}}
-	srv.Workers = sup
-	return &fixture{path: path, srv: srv, store: w, h: srv.Handler(), workers: sup}
+	return &fixture{path: path, srv: srv, store: w, h: srv.Handler()}
 }
 
 // scriptFor is a growth model that files the exchange of user under a new
@@ -93,14 +107,15 @@ func scriptFor(user string) *scripted.Model {
 	}}
 }
 
-// worker returns the workspace's worker.
-func (f *fixture) worker(t *testing.T) *worker.Worker {
+// step runs one growth step on the fixture's workspace.
+func (f *fixture) step(t *testing.T) time.Duration {
 	t.Helper()
-	w, err := f.workers.Worker(workspace)
+	sp, err := f.srv.space(workspace)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return w
+	wait, _ := f.srv.step(t.Context(), sp)
+	return wait
 }
 
 // do sends a request with the token and returns the response.
@@ -208,7 +223,7 @@ func TestExchangeGrowRecallForget(t *testing.T) {
 	if w := f.do(ctx, "POST", ws+"/exchanges", exchangeBody(user1, "again")); w.Code != http.StatusOK {
 		t.Errorf("retried exchange = %d %s, want 200", w.Code, w.Body)
 	}
-	if wait := f.worker(t).Step(ctx); wait != 0 {
+	if wait := f.step(t); wait != 0 {
 		t.Fatalf("Step = %v, want growth", wait)
 	}
 
@@ -283,7 +298,7 @@ func TestRecallCancelledAndBusy(t *testing.T) {
 	f := newFixtureJudge(t, judge)
 	ctx := t.Context()
 	f.do(ctx, "POST", ws+"/exchanges", exchangeBody(user1, "Kafka 클러스터 설정을 어떻게 시작할까요?"))
-	f.worker(t).Step(ctx)
+	f.step(t)
 	f.do(ctx, "POST", ws+"/exchanges", exchangeBody("00000000-0000-4000-8000-000000001001", "Kafka 토픽은?"))
 
 	reqCtx, cancel := context.WithCancel(ctx)
@@ -293,19 +308,19 @@ func TestRecallCancelledAndBusy(t *testing.T) {
 	var wg sync.WaitGroup
 	wg.Go(func() { f.h.ServeHTTP(w, r) })
 	<-judge.entered
-	if !f.srv.Busy() {
-		t.Error("Busy = false during a recall")
+	if f.srv.recalls.Load() != 1 {
+		t.Error("no recall in flight during a recall")
 	}
-	if wait := f.worker(t).Step(ctx); wait != worker.Tick {
-		t.Errorf("Step during a recall waits %v, want %v (busy)", wait, worker.Tick)
+	if wait := f.step(t); wait != tick {
+		t.Errorf("step during a recall waits %v, want %v (busy)", wait, tick)
 	}
 	cancel()
 	wg.Wait()
 	if w.Body.Len() != 0 || len(w.Header()) != 0 || w.Flushed {
 		t.Errorf("cancelled recall wrote %d %v %q", w.Code, w.Header(), w.Body)
 	}
-	if f.srv.Busy() {
-		t.Error("Busy = true after the recall")
+	if n := f.srv.recalls.Load(); n != 0 {
+		t.Errorf("%d recalls in flight after the recall", n)
 	}
 	q, err := f.store.QueueStatus(ctx)
 	if err != nil || q.Pending != 1 {

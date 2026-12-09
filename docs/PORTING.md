@@ -42,7 +42,7 @@ internal/store        store.Workspace (the one shared interface), storage types,
 internal/store/storetest  contract suite run against both stores                             → store, tree
 internal/growth       knowledge-tree-growth.ts; takes a store.Workspace                       → store, tree, fncall
 internal/retrieval    knowledge-tree-retrieval.ts; takes a store.Workspace; declares Judge    → store, tree, deliver, fncall
-internal/worker       knowledge-tree.ts (claim → grow → finish/fail loop, snapshot cache)     → growth, retrieval, fncall
+internal/server       HTTP API + knowledge-tree.ts (claim → grow → finish/fail loop, snapshot cache) → growth, retrieval, store
 cmd/...               wiring only (main builds concrete stores/clients and passes them in)
 ```
 
@@ -183,7 +183,7 @@ Behaviour the Go port does **not** reproduce exactly. Each entry says what diffe
   min/max/int (safe-integer), boolean, string enum, array min/max, nullable. Issue order, `continue: false` of
   `.int()` (skips the enclosing array's length checks) and messages follow zod 4.4.3.
 - **Worker scope.** No daemon outbox, runs table or mode gate: this product enqueues through the store. The memo is
-  `Worker.Memo` + optional `SaveMemo` (upstream: daemon SQLite). A claim error waits one `Tick` (upstream: next
+  kept per workspace by the server and saved through `SaveMemo` (upstream: daemon SQLite). A claim error waits one tick (upstream: next
   daemon tick, error logged). Failure reasons: `validation:<name>`, otherwise the error text (no HTTP codes).
 - **Retrieval timing.** `snapshot_ms`/`search_ms`/… are wall time and not compared; `decided_by`, `clef_confidence`,
   `clef_error`, `candidates`, `delivered`, `bytes` are. `clef_error` is the Go error text, not the route's

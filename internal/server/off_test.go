@@ -2,15 +2,10 @@ package server
 
 import (
 	"net/http"
-	"path/filepath"
 	"strings"
 	"testing"
 
-	"github.com/asheswook/topictree/internal/retrieval"
-	"github.com/asheswook/topictree/internal/sqlite"
-	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
-	"github.com/asheswook/topictree/internal/worker"
 )
 
 // Every optional dependency off (no embedder, judge, auxiliary model or
@@ -18,23 +13,11 @@ import (
 // recall still answers from the tree by RRF, recording "judge: none".
 func TestOptionalOff(t *testing.T) {
 	ctx := t.Context()
-	st, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "topictree.db"))
-	if err != nil {
-		t.Fatal(err)
+	srv, st, _ := newServer(t)
+	f := &fixture{srv: srv, h: srv.Handler()}
+	if err := srv.Run(ctx); err != nil {
+		t.Errorf("Run without a Grower = %v, want nil at once", err)
 	}
-	t.Cleanup(func() { st.Close() })
-	open := func(id string) (store.Workspace, error) {
-		w, err := st.Workspace(id)
-		if err != nil {
-			return nil, err
-		}
-		return w, nil
-	}
-	srv := &Server{Open: open, Token: token}
-	srv.Workers = &worker.Supervisor{Open: open, Queued: st.QueuedWorkspaces, New: func(string) *worker.Worker {
-		return &worker.Worker{Retriever: &retrieval.Retriever{}, Busy: srv.Busy}
-	}}
-	f := &fixture{srv: srv, h: srv.Handler(), workers: srv.Workers}
 
 	if w := f.do(ctx, "POST", ws+"/recall", `{"query":"Kafka","conversation_id":"`+conversation+`"}`); strings.TrimSpace(w.Body.String()) != `{"text":null}` {
 		t.Errorf("recall on an empty tree = %d %s", w.Code, w.Body)
@@ -68,7 +51,11 @@ func TestOptionalOff(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	f.worker(t).Cache.Invalidate() // as a grown exchange does
+	sp, err := srv.space(workspace)
+	if err != nil {
+		t.Fatal(err)
+	}
+	sp.cache.invalidate() // as a grown exchange does
 	var rec recallResponse
 	decodeBody(t, f.do(ctx, "POST", ws+"/recall", `{"query":"Kafka brokers","conversation_id":"`+conversation+`"}`), &rec)
 	if rec.Text == nil || !strings.Contains(*rec.Text, "Kafka brokers need three replicas") || rec.Timing.DecidedBy != "rrf" ||
