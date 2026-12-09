@@ -33,9 +33,9 @@ type Server struct {
 	// Grower grows queued exchanges; nil turns growth off: exchanges are
 	// stored and queued but nothing grows them, and Run returns at once.
 	Grower *growth.Grower
-	// Retriever serves recall; nil means the zero Retriever (keyword
-	// ranking, no judge, RRF).
-	Retriever *retrieval.Retriever
+	// Retriever serves recall; the zero Retriever ranks by keywords, has no
+	// judge and decides by RRF.
+	Retriever retrieval.Retriever
 	// MaxBody limits request bodies; 0 means DefaultMaxBody.
 	MaxBody int64
 	// Log receives one record per failed request, grown or failed exchange

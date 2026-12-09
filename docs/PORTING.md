@@ -36,7 +36,7 @@ internal/llm          thin OpenAI Responses / Anthropic Messages clients (forced
 internal/golden       test-only: loads parity goldens, compares JSON token-by-token          → jsstr
 internal/scripted     test-only: the scenario fakes (fakeEmbed, scripted model, id counter)  → fncall, tree
 internal/fncall       askTree: one function call + validation-repair rounds; zod-subset schemas (JSON schema
-                      + parse with zod's issue text); declares `Model` (+ `ModelFunc`)        → jsstr
+                      + parse with zod's issue text); declares `Model`                        → jsstr
 internal/sqlite       store on SQLite (exact cosine top-N in memory for dense search)        → store, tree
 internal/postgres     store on Postgres + pgvector HNSW (upstream SQL)                       → store, tree
 internal/store        store.Workspace (the one shared interface), storage types, sentinels, shared codec,
@@ -53,7 +53,7 @@ cmd/topictree         wiring (concrete stores and clients, the open/queued funcs
 Pure packages never import I/O packages. Every consumer of a store takes a `store.Workspace` handle. Both stores'
 `Workspace(id)` methods return that interface (driver style, like `driver.Conn.Begin` returning `driver.Tx`), so
 `main` passes `server.New` the method values `st.Workspace` and `st.QueuedWorkspaces`. Optional dependencies are
-nil when off: no embedder (`tree.EmbedFunc`), no judge, no auxiliary model, no growth model. Upstream's HTTP hop
+nil when off: no embedder (`retrieval.EmbedFunc`), no judge, no auxiliary model, no growth model. Upstream's HTTP hop
 (daemon → control routes) disappears: each `TreeClient` method maps to a store or model call.
 
 Judge: `retrieval` consumes `Judge(ctx, tree.ClefRequest) (tree.ClefRaw, error)` (raw answer: `Choice`,
@@ -62,7 +62,7 @@ gate is the judge's and is `retrieval.Retriever.Gate` (0: `tree.ClefConfidence`)
 is judge "none": `clef_error` is `"judge: none"`.
 
 Upstream TreeClient → Go: `sources` → `ReadSources`; `vectors` → `ReadVectors(nil)`; `embedTexts` →
-`tree.EmbedFunc` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
+`growth.EmbedFunc` (texts cut to 8000 units by the caller, as the client did); `embed` → `SetEmbeddings` with the
 vectors growth already computed (upstream's route embedded the same text again); `apply` → `ApplyOps`; `search`
 → `Embed(query[:12000])` + `DenseSearch(…, 48)`; `clef` → `Judge`; `snapshot`/`snapshotSince` → `ReadSnapshot`
 / `TreeVersion` + `ReadSnapshot`; queue routes → `ClaimNext`/`Finish`/`Fail` (the latter two take the claimed

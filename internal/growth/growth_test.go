@@ -262,7 +262,7 @@ func TestHangulRatio(t *testing.T) {
 	}
 }
 
-func mustNew(t *testing.T, embed tree.EmbedFunc, model fncall.Model) *growth.Grower {
+func mustNew(t *testing.T, embed growth.EmbedFunc, model fncall.Model) *growth.Grower {
 	t.Helper()
 	g, err := growth.New(embed, model)
 	if err != nil {

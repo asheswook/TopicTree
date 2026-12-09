@@ -1,7 +1,6 @@
 package tree
 
 import (
-	"context"
 	"math"
 	"time"
 )
@@ -38,10 +37,6 @@ func QueueBackoffMS(attempts int) int {
 func QueueBackoff(attempts int) time.Duration {
 	return time.Duration(QueueBackoffMS(attempts)) * time.Millisecond
 }
-
-// EmbedFunc embeds texts (bge-m3): one vector of KnowledgeEmbeddingDimensions
-// numbers per text, in order. (*embed.Client).Embed is one.
-type EmbedFunc func(ctx context.Context, texts []string) ([][]float64, error)
 
 // Evidence cites an exact quote of a message in an exchange.
 type Evidence struct {

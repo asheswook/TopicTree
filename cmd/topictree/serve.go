@@ -32,7 +32,7 @@ import (
 // nil: no Embed means no dense search (and no growth), no Judge means judge
 // "none", no Growth means recall only, no Aux means no auxiliary model.
 type models struct {
-	Embed tree.EmbedFunc
+	Embed func(ctx context.Context, texts []string) ([][]float64, error)
 	Judge retrieval.Judge
 	// JudgeConfidence is Judge's confidence gate.
 	JudgeConfidence float64
@@ -54,8 +54,8 @@ func (m models) grower() *growth.Grower {
 }
 
 // retriever is the recall of m.
-func (m models) retriever() *retrieval.Retriever {
-	return &retrieval.Retriever{Embed: m.Embed, Judge: m.Judge, Gate: m.JudgeConfidence, Aux: m.Aux, AuxTimeout: m.AuxTimeout}
+func (m models) retriever() retrieval.Retriever {
+	return retrieval.Retriever{Embed: m.Embed, Judge: m.Judge, Gate: m.JudgeConfidence, Aux: m.Aux, AuxTimeout: m.AuxTimeout}
 }
 
 // modelTimeout bounds one growth model call; the provider clients have no

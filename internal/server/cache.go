@@ -5,7 +5,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -18,7 +17,9 @@ const snapshotTTL = 15 * time.Second
 // the version did not move. Concurrent revalidations share one call. It is
 // safe for concurrent use.
 type snapshotCache struct {
-	ws store.Workspace
+	// version and snapshot read the workspace (TreeVersion, ReadSnapshot).
+	version  func(context.Context) (string, error)
+	snapshot func(context.Context) (tree.Snapshot, error)
 
 	// mu guards value and inflight.
 	mu       sync.Mutex
@@ -79,7 +80,7 @@ func (c *snapshotCache) get(ctx context.Context) (tree.Snapshot, error) {
 }
 
 func (c *snapshotCache) revalidate(ctx context.Context, prior *cached) (tree.Snapshot, error) {
-	version, err := c.ws.TreeVersion(ctx)
+	version, err := c.version(ctx)
 	if err != nil {
 		return tree.Snapshot{}, err
 	}
@@ -94,7 +95,7 @@ func (c *snapshotCache) revalidate(ctx context.Context, prior *cached) (tree.Sna
 	// The version is read before the snapshot, so a concurrent write can only
 	// make the stored version older than the snapshot, which costs one extra
 	// read later, never a stale answer.
-	s, err := c.ws.ReadSnapshot(ctx)
+	s, err := c.snapshot(ctx)
 	if err != nil {
 		return tree.Snapshot{}, err
 	}

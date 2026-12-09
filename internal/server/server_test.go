@@ -85,7 +85,7 @@ func newFixtureGrowing(t *testing.T, judge retrieval.Judge, user string) *fixtur
 	srv, st, path := newServer(t)
 	embed := scripted.Embedder{Vocab: []string{"kafka"}}.Embed
 	srv.Grower = mustGrower(t, embed, scriptFor(user))
-	srv.Retriever = &retrieval.Retriever{Embed: embed, Judge: judge}
+	srv.Retriever = retrieval.Retriever{Embed: embed, Judge: judge}
 	srv.MaxBody = 4096
 	w, err := st.Workspace(workspace)
 	if err != nil {
@@ -104,7 +104,7 @@ func scriptFor(user string) *scripted.Model {
 }
 
 // mustGrower is growth.New for tests.
-func mustGrower(t *testing.T, embed tree.EmbedFunc, model fncall.Model) *growth.Grower {
+func mustGrower(t *testing.T, embed growth.EmbedFunc, model fncall.Model) *growth.Grower {
 	t.Helper()
 	g, err := growth.New(embed, model)
 	if err != nil {

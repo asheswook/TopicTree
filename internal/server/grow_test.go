@@ -83,7 +83,7 @@ func growing(t *testing.T, ws store.Workspace, model fncall.Model) (*Server, *sp
 	}
 	embed := scripted.Embedder{Vocab: []string{"kafka", "보고서"}}.Embed
 	srv.Grower = mustGrower(t, embed, model)
-	srv.Retriever = &retrieval.Retriever{Embed: embed, Judge: failingJudge{}}
+	srv.Retriever = retrieval.Retriever{Embed: embed, Judge: failingJudge{}}
 	sp, err := srv.space(workspace)
 	if err != nil {
 		t.Fatal(err)
@@ -234,12 +234,11 @@ func TestRunIdlePolling(t *testing.T) {
 
 // versionStore counts snapshot reads and serves a settable version.
 type versionStore struct {
-	store.Workspace // nil: calling anything else panics
-	mu              sync.Mutex
-	version         string
-	reads           int
-	versions        int
-	block           chan struct{}
+	mu       sync.Mutex
+	version  string
+	reads    int
+	versions int
+	block    chan struct{}
 }
 
 func (v *versionStore) TreeVersion(ctx context.Context) (string, error) {
@@ -270,7 +269,7 @@ func (v *versionStore) ReadSnapshot(context.Context) (tree.Snapshot, error) {
 func TestSnapshotCache(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		store := &versionStore{version: "1:1"}
-		c := &snapshotCache{ws: store}
+		c := &snapshotCache{version: store.TreeVersion, snapshot: store.ReadSnapshot}
 		ctx := context.Background()
 		get := func() string {
 			s, err := c.get(ctx)

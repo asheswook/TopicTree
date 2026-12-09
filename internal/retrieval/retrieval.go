@@ -57,11 +57,15 @@ func (f JudgeFunc) Judge(ctx context.Context, req tree.ClefRequest) (tree.ClefRa
 // has no Judge (it was judge "none"'s error before Judge could be nil).
 var errNoJudge = errors.New("judge: none")
 
+// EmbedFunc embeds texts (bge-m3): one vector per text, in order.
+// (*embed.Client).Embed is one.
+type EmbedFunc func(ctx context.Context, texts []string) ([][]float64, error)
+
 // Retriever answers recalls. Every field is optional; the zero Retriever
 // ranks by keywords alone and decides by RRF. It is safe for concurrent use.
 type Retriever struct {
 	// Embed embeds the query for dense search; nil skips dense search.
-	Embed tree.EmbedFunc
+	Embed EmbedFunc
 	// Judge is asked first; nil means no judge, recorded as the judge error
 	// "judge: none".
 	Judge Judge
@@ -255,19 +259,13 @@ func (d *docs) fetch(ctx context.Context, ws store.Workspace, ids []string) erro
 }
 
 // Retrieve returns the evidence packet of ws's tree for q; ok is false when
-// the tree cannot serve this turn (empty tree or no candidate). snapshot, if not
-// nil, supplies the tree (for example from a cache); otherwise
-// ws.ReadSnapshot is used. Judge and auxiliary model failures fall through to
+// the tree cannot serve this turn (empty tree or no candidate). snapshot
+// supplies the tree: ws.ReadSnapshot, or a cache in front of it. Judge and auxiliary model failures fall through to
 // the RRF choice; store failures other than dense search and recent turns are
 // returned.
 func (r *Retriever) Retrieve(ctx context.Context, ws store.Workspace, snapshot func(context.Context) (tree.Snapshot, error), q Query) (res Result, ok bool, err error) {
 	started := time.Now()
-	var s tree.Snapshot
-	if snapshot != nil {
-		s, err = snapshot(ctx)
-	} else {
-		s, err = ws.ReadSnapshot(ctx)
-	}
+	s, err := snapshot(ctx)
 	if err != nil {
 		return Result{}, false, err
 	}

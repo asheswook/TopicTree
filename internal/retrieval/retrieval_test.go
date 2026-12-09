@@ -232,7 +232,7 @@ func TestScenario(t *testing.T) {
 			// Timeouts run on synctest's fake clock; the store is a local
 			// SQLite file, which synctest supports.
 			synctest.Test(t, func(t *testing.T) {
-				r, ok, err = rv.Retrieve(context.Background(), store, nil, q)
+				r, ok, err = rv.Retrieve(context.Background(), store, store.ReadSnapshot, q)
 			})
 			if err != nil {
 				t.Fatalf("Retrieve: %v", err)
@@ -337,7 +337,7 @@ func TestJudgeConfidence(t *testing.T) {
 		var ok bool
 		var err error
 		synctest.Test(t, func(t *testing.T) {
-			r, ok, err = rv.Retrieve(context.Background(), ws, nil, retrieval.Query{Text: c.Query})
+			r, ok, err = rv.Retrieve(context.Background(), ws, ws.ReadSnapshot, retrieval.Query{Text: c.Query})
 		})
 		if err != nil || !ok {
 			t.Fatalf("%s, gate %v: Retrieve = %v, %v, %v", tt.name, tt.gate, r, ok, err)

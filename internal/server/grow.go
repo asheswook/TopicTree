@@ -62,7 +62,7 @@ func (s *Server) space(id string) (*space, error) {
 	if err != nil {
 		return nil, err
 	}
-	sp := &space{id: id, ws: ws, cache: &snapshotCache{ws: ws}, log: s.log().With("workspace", id)}
+	sp := &space{id: id, ws: ws, cache: &snapshotCache{version: ws.TreeVersion, snapshot: ws.ReadSnapshot}, log: s.log().With("workspace", id)}
 	s.spaces[id] = sp
 	return sp, nil
 }
@@ -279,11 +279,7 @@ func (s *Server) grow(ctx context.Context, sp *space, item store.QueueItem) (gro
 // false when there is none (empty tree, no candidate, or a store failure,
 // which is logged). It returns an error only when ctx ended.
 func (s *Server) reference(ctx context.Context, sp *space, q retrieval.Query) (r retrieval.Result, ok bool, err error) {
-	rv := s.Retriever
-	if rv == nil {
-		rv = &retrieval.Retriever{}
-	}
-	r, ok, err = rv.Retrieve(ctx, sp.ws, sp.cache.get, q)
+	r, ok, err = s.Retriever.Retrieve(ctx, sp.ws, sp.cache.get, q)
 	if err != nil {
 		if ctx.Err() != nil {
 			return retrieval.Result{}, false, err

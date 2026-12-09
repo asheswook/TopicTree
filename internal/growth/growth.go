@@ -27,10 +27,15 @@ import (
 	"github.com/asheswook/topictree/internal/tree"
 )
 
+// EmbedFunc embeds texts (bge-m3): one vector of
+// tree.KnowledgeEmbeddingDimensions numbers per text, in order.
+// (*embed.Client).Embed is one.
+type EmbedFunc func(ctx context.Context, texts []string) ([][]float64, error)
+
 // Grower grows trees with a node embedder and a decision model. It is safe
 // for concurrent use by Grow calls on different workspaces.
 type Grower struct {
-	embed tree.EmbedFunc
+	embed EmbedFunc
 	model fncall.Model
 	// newID returns new node ids; nil means tree.NewUUID (tests set it).
 	newID func() string
@@ -39,7 +44,7 @@ type Grower struct {
 // New returns a Grower that embeds node texts (bge-m3) with embed and asks
 // its decisions to model. Both are required: growth compares node vectors
 // at every step, so there is no growth without an embedder.
-func New(embed tree.EmbedFunc, model fncall.Model) (*Grower, error) {
+func New(embed EmbedFunc, model fncall.Model) (*Grower, error) {
 	if embed == nil || model == nil {
 		return nil, errors.New("growth: an embedder and a model are required")
 	}

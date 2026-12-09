@@ -501,7 +501,8 @@ func TestModelsOffRecall(t *testing.T) {
 		if m.Judge != nil || m.Aux != nil || m.Growth != nil || m.Embed != nil || m.grower() != nil {
 			t.Fatalf("newModels(%+v) = %+v, want every model nil", c, m)
 		}
-		r, ok, err := m.retriever().Retrieve(ctx, ws, nil, retrieval.Query{Text: "Kafka brokers", MessageID: tree.NewUUID()})
+		rv := m.retriever()
+		r, ok, err := rv.Retrieve(ctx, ws, ws.ReadSnapshot, retrieval.Query{Text: "Kafka brokers", MessageID: tree.NewUUID()})
 		if err != nil || !ok {
 			t.Fatalf("recall with %+v = %v, %v, %v", c, r, ok, err)
 		}

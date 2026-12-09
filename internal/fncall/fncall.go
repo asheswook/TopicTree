@@ -21,13 +21,6 @@ type Model interface {
 	Respond(ctx context.Context, messages []Message, tool Tool) (Response, error)
 }
 
-// ModelFunc adapts a function to Model.
-type ModelFunc func(ctx context.Context, messages []Message, tool Tool) (Response, error)
-
-// Respond calls f.
-func (f ModelFunc) Respond(ctx context.Context, messages []Message, tool Tool) (Response, error) {
-	return f(ctx, messages, tool)
-}
 
 // Message is one input message; Role is "system" or "user".
 type Message struct {
