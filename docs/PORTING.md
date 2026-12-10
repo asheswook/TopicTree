@@ -1,5 +1,7 @@
 # Porting Cracker's knowledge tree to Go (as-is)
 
+> This is the engineering record of parity with upstream. For how the memory works, read [MEMORY.md](MEMORY.md).
+
 Upstream: https://github.com/asheswook/cracker @ `a6f0ef3` (MIT). Reference sources are vendored read-only under
 `reference/cracker/` (keep `reference/cracker/LICENSE`).
 

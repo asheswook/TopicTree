@@ -1,6 +1,8 @@
-# topictree — a topic-tree memory for coding agents (Go port of Cracker's knowledge tree)
+# topictree — a topic-tree memory for coding agents
 
-topictree keeps a long-term memory of your conversations with coding agents (Claude Code, Codex, OpenCode). After each turn it stores the exchange. A growth loop files the exchange into a tree of topics, with summaries, facts and links, using a language model. Before each new prompt it recalls the relevant past exchanges and adds them to the agent's context as reference data.
+topictree gives Claude Code, Codex and OpenCode a long-term memory that follows your topics instead of your sessions. Every turn you finish is stored, and in the background a language model files it into a tree of topics, sub-topics and standing rules, with short summaries whose facts quote your conversations word for word. Before the agent answers your next prompt, topictree picks the relevant topics and adds the original past exchanges to its context, marked as reference data and kept within the agent's limits. Something you worked out in one session, or in a different agent, comes back when it matters, and you can forget any exchange at any time. The memory design comes from [Cracker](https://github.com/asheswook/cracker) (see [Acknowledgements](#acknowledgements)).
+
+How the tree grows and how recall decides what to show: [docs/MEMORY.md](docs/MEMORY.md).
 
 It is one Go binary, `topictree`:
 
@@ -12,22 +14,6 @@ It is one Go binary, `topictree`:
 | `topictree install <claude\|codex\|opencode>` | Prints, or with `--write` writes, the agent configuration |
 
 OpenCode uses a small TypeScript plugin, `opencode-topictree` ([adapters/opencode](adapters/opencode)), instead of `topictree hook`.
-
-## Credit and licence
-
-topictree is a Go port of the knowledge tree in [Cracker](https://github.com/asheswook/cracker) by asheswook and the Autonomous Assistant contributors, at commit `a6f0ef3`. The data model, growth steps, prompts, retrieval and delivery follow upstream as is ([docs/PORTING.md](docs/PORTING.md)). Cracker is MIT licensed:
-
-> MIT License
->
-> Copyright (c) 2026 Autonomous Assistant contributors
->
-> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
->
-> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
->
-> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
-
-The vendored upstream sources are under `reference/cracker/`, with their `LICENSE`.
 
 ## Install
 
@@ -116,3 +102,19 @@ golangci-lint run ./...   # .golangci.yml: the go-style guide's config (v3.2)
 Postgres tests start a throwaway cluster if `initdb` is on `PATH` (or use `TOPICTREE_PG_DSN`); otherwise they are skipped, so check that `internal/postgres` really ran. Parity goldens: `cd parity && bun gen.ts`, then `git diff --exit-code internal/` (see [parity/README.md](parity/README.md)).
 
 Code layout and the parity rules are in [docs/PORTING.md](docs/PORTING.md). In short: `internal/tree` is the pure tree, `internal/growth` and `internal/retrieval` the two algorithms, `internal/store` the one interface (`store.Workspace`) that `internal/sqlite` and `internal/postgres` implement, and `internal/server` the HTTP API plus the growth loop.
+
+## Acknowledgements
+
+topictree's knowledge tree (the data model, growth steps, prompts, retrieval and delivery) follows the design in [Cracker](https://github.com/asheswook/cracker) by asheswook and the Autonomous Assistant contributors, at commit `a6f0ef3`. [docs/PORTING.md](docs/PORTING.md) records how topictree keeps parity with it. Cracker is MIT licensed:
+
+> MIT License
+>
+> Copyright (c) 2026 Autonomous Assistant contributors
+>
+> Permission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the "Software"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:
+>
+> The above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.
+>
+> THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+
+The vendored upstream sources are under `reference/cracker/`, with their `LICENSE`.
