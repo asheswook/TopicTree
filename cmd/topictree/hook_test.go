@@ -21,6 +21,7 @@ import (
 	"github.com/asheswook/topictree/internal/jsstr"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
+	"github.com/asheswook/topictree/internal/llm"
 	"github.com/asheswook/topictree/internal/tree"
 )
 
@@ -176,6 +177,14 @@ func TestHookSkips(t *testing.T) {
 				t.Errorf("stdout = %q, want nothing", got)
 			}
 		})
+	}
+	// Inside a claude -p that topictree serve runs as a growth model.
+	nested := hookEnv(t, srv.URL)
+	nested[llm.NestedEnv] = "1"
+	for _, c := range []struct{ stdin, event string }{{claudePrompt, "user-prompt-submit"}, {claudeStop, "stop"}} {
+		if got := runHookWith(t, nested, c.stdin, "claude", c.event); got != "" {
+			t.Errorf("nested %s: stdout = %q", c.event, got)
+		}
 	}
 	if reqs := fake.got(); len(reqs) != 0 {
 		t.Errorf("requests = %+v, want none", reqs)

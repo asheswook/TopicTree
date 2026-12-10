@@ -15,6 +15,7 @@ import (
 
 	"github.com/asheswook/topictree/internal/deliver"
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/llm"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
@@ -87,6 +88,11 @@ func runHook(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		return errors.New("topictree hook: want an agent and an event")
 	}
 	agent, event := args[0], args[1]
+	if getenv(llm.NestedEnv) != "" {
+		// A claude -p that topictree serve runs as a growth model: its
+		// prompts are topictree's own and must not be recalled or recorded.
+		return nil
+	}
 	prompt := event == "user-prompt-submit"
 	if (agent != "claude" && agent != "codex") || (!prompt && event != "stop") {
 		fmt.Fprint(stderr, hookUsage)
