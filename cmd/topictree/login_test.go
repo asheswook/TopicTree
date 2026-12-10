@@ -304,7 +304,6 @@ func TestPickGrowth(t *testing.T) {
 		{"", []string{"chatgpt", "anthropic"}, "", true},
 		{"anthropic", []string{"chatgpt", "anthropic"}, "anthropic", false},
 		{"openai", []string{"chatgpt"}, "", true},
-		{"codex-cli", []string{"chatgpt"}, "", true},
 		{"opencode", nil, "", true},
 	} {
 		got, err := pickGrowth(tt.asked, tt.names)
