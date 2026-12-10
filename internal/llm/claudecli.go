@@ -69,7 +69,11 @@ func (c *ClaudeCLI) Respond(ctx context.Context, messages []fncall.Message, tool
 	}
 	args := []string{"-p", "--model", c.Model, "--output-format", "json"}
 	if tool.Name != "" {
-		args = append(args, "--json-schema", string(tool.Parameters))
+		schema, err := cliSchema(tool.Parameters)
+		if err != nil {
+			return fncall.Response{}, err
+		}
+		args = append(args, "--json-schema", schema)
 	}
 	args = append(args, "--tools", "", "--max-turns", "1", "--no-session-persistence", "--strict-mcp-config")
 	if len(system) > 0 {
@@ -91,6 +95,22 @@ func (c *ClaudeCLI) Respond(ctx context.Context, messages []fncall.Message, tool
 		resp.Calls = []fncall.Call{{Name: tool.Name, Arguments: string(r.StructuredOutput)}}
 	}
 	return resp, nil
+}
+
+// cliSchema drops the top-level "$schema" key: claude's validator has no
+// draft 2020-12 meta-schema and rejects any schema that names it
+// (Claude Code 2.1.322: "no schema with key or ref").
+func cliSchema(params json.RawMessage) (string, error) {
+	var m map[string]json.RawMessage
+	if err := json.Unmarshal(params, &m); err != nil {
+		return "", fmt.Errorf("claude: tool schema: %w", err)
+	}
+	if _, ok := m["$schema"]; !ok {
+		return string(params), nil
+	}
+	delete(m, "$schema")
+	b, err := json.Marshal(m)
+	return string(b), err
 }
 
 // Version runs claude --version.

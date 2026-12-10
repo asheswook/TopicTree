@@ -76,7 +76,11 @@ func Login(ctx context.Context, c *Client, s *auth.Store, open func(authorizeURL
 		_ = srv.Serve(ln) // returns ErrServerClosed after Close below
 	}()
 	defer func() {
-		_ = srv.Close() // nothing to report: the callback is done or abandoned
+		// Shutdown, not Close: the handler hands the callback over before it
+		// writes its page, so Close could cut the browser's response.
+		sctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		_ = srv.Shutdown(sctx) // nothing to report: the callback is done or abandoned
 		<-served
 	}()
 

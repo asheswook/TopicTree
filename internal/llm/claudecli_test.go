@@ -65,7 +65,7 @@ func readLines(t *testing.T, path string) []string {
 }
 
 var sameTopic = fncall.Tool{Type: "function", Name: "tree_same_topic", Description: fncall.ToolDescription, Strict: true,
-	Parameters: json.RawMessage(`{"type":"object","properties":{"same_topic":{"type":"boolean"},"rationale":{"type":"string"}},"required":["same_topic","rationale"],"additionalProperties":false}`)}
+	Parameters: json.RawMessage(`{"$schema":"https://json-schema.org/draft/2020-12/schema","type":"object","properties":{"same_topic":{"type":"boolean"},"rationale":{"type":"string"}},"required":["same_topic","rationale"],"additionalProperties":false}`)}
 
 func TestClaudeCLI(t *testing.T) {
 	bin, dir := fakeClaude(t, `{"type":"result","subtype":"success","is_error":false,"result":"","structured_output":{"same_topic":true,"rationale":"r"}}`)
@@ -78,7 +78,9 @@ func TestClaudeCLI(t *testing.T) {
 		t.Errorf("Respond = %+v", got)
 	}
 	argv := readLines(t, filepath.Join(dir, "argv.1"))
-	want := []string{"-p", "--model", "claude-haiku-5-5", "--output-format", "json", "--json-schema", string(sameTopic.Parameters),
+	want := []string{"-p", "--model", "claude-haiku-5-5", "--output-format", "json", "--json-schema",
+		// claude rejects "$schema" (draft 2020-12), so it is dropped.
+		`{"additionalProperties":false,"properties":{"same_topic":{"type":"boolean"},"rationale":{"type":"string"}},"required":["same_topic","rationale"],"type":"object"}`,
 		"--tools", "", "--max-turns", "1", "--no-session-persistence", "--strict-mcp-config", "--system-prompt", "지시"}
 	if strings.Join(argv, "\x00") != strings.Join(want, "\x00") {
 		t.Errorf("argv =\n%q\nwant\n%q", argv, want)
