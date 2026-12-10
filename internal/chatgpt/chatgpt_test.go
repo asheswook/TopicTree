@@ -9,6 +9,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"maps"
 	"math/big"
 	"net/http"
 	"net/http/httptest"
@@ -139,9 +140,7 @@ func (is *issuer) browser(t *testing.T, check func(url.Values), extra url.Values
 		is.codes[code] = q
 		is.mu.Unlock()
 		cb := url.Values{"state": {q.Get("state")}, "code": {code}, "client_id": {"oaiapp_1"}}
-		for k, v := range extra {
-			cb[k] = v
-		}
+		maps.Copy(cb, extra)
 		go func() {
 			resp, err := http.Get(q.Get("redirect_uri") + "?" + cb.Encode())
 			if err != nil {
