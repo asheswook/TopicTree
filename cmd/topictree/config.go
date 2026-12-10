@@ -29,8 +29,9 @@ type config struct {
 
 	// Workers AI (Clef and bge-m3).
 	CFAccount, CFToken string
-	// Judge is "clef" or "none" (newJudge). JudgeConfidence is its
-	// confidence gate; 0 means the judge's default (clef: 0.35).
+	// Judge is the recall judge; only "clef" exists (docs/JUDGES.md).
+	// JudgeConfidence is its confidence gate; 0 means the judge's default
+	// (clef: 0.35).
 	Judge           string
 	JudgeConfidence float64
 
@@ -62,9 +63,9 @@ func parseServe(args []string, stderr io.Writer, getenv func(string) string) (co
 	fs.TextVar(&c.LogLevel, "log-level", slog.LevelInfo, "log level: debug, info, warn, error")
 	fs.StringVar(&c.CFAccount, "cf-account", "", "Cloudflare account id for Workers AI (Clef, bge-m3)")
 	fs.StringVar(&c.CFToken, "cf-token", "", "Cloudflare API token for Workers AI")
-	fs.StringVar(&c.Judge, "judge", "clef", "recall judge: clef or none (none: auxiliary model, then RRF top 3)")
+	fs.StringVar(&c.Judge, "judge", "clef", "recall judge: clef (docs/JUDGES.md)")
 	fs.Float64Var(&c.JudgeConfidence, "judge-confidence", 0, "confidence at or above which the judge decides alone (0: the judge's default, clef 0.35)")
-	fs.StringVar(&c.LLM, "llm", "", "growth model provider: openai or anthropic (empty: recall only, no growth)")
+	fs.StringVar(&c.LLM, "llm", "", "growth model provider: openai or anthropic")
 	fs.StringVar(&c.LLMModel, "llm-model", "", "growth model id")
 	fs.StringVar(&c.LLMKey, "llm-key", "", "growth model API key (default $OPENAI_API_KEY or $ANTHROPIC_API_KEY)")
 	fs.StringVar(&c.LLMEffort, "llm-effort", "", "OpenAI reasoning effort for growth (empty: none)")
@@ -182,6 +183,8 @@ func (c config) check() error {
 	switch {
 	case c.Token == "":
 		return errors.New("topictree serve: no bearer token: set --token, $TOPICTREE_TOKEN or \"token\" in the config file")
+	case c.Judge != "clef":
+		return fmt.Errorf("topictree serve: --judge %q: want clef", c.Judge)
 	case c.JudgeConfidence < 0 || c.JudgeConfidence > 1:
 		return fmt.Errorf("topictree serve: --judge-confidence %v: want 0 to 1", c.JudgeConfidence)
 	case c.LLM != "" && c.LLM != "openai" && c.LLM != "anthropic":

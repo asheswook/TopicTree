@@ -29,9 +29,7 @@ This phase builds the resident process that runs a knowledge tree for coding age
   | `-llm-model`, `-llm-key`, `-llm-effort`, `-llm-base-url` | | growth model; the key defaults to `$OPENAI_API_KEY` / `$ANTHROPIC_API_KEY` |
   | `-aux-model` | `llm.Auxiliary(llm-model)` | recall auxiliary model of the same provider |
 
-- Degraded modes, each printed on stdout at startup:
-  - No Workers AI credentials: no dense search (keyword BM25 only) and no Clef; growth is off as well, because growth needs embeddings.
-  - No `-llm`: recall only. Exchanges are still stored and queued, so a later start with a model grows them in order.
+- Required models. `serve` exits non-zero before opening the store unless a growth model, the bge-m3 embedder and the Clef judge are all connected. The message lists each missing one with the `topictree login …` command that connects it (docs/LOGIN.md).
 - `serve` follows guide concurrency shape 2. Inside `run`:
   - `http.Server.Serve` and the growth loop (`server.Server.Run`) run under an errgroup. `Run` starts one drain goroutine per workspace with open queue items (found at start, then every 30 s poll, and at once when an exchange or a requeue wakes it). A drain grows that workspace's queue step by step and ends when a claim finds nothing runnable. Every drain is awaited by `Run`. Without a growth model `Run` returns at once.
   - On SIGINT or SIGTERM: the listener closes, growth is cancelled (a growth step cut short releases its claim, so the item is retried in 60 s instead of after the 10 min lease), `Shutdown` lets requests in flight run until the timeout, and then the store is closed. The whole sequence shares one deadline (`-shutdown-timeout`). Past it, requests are cancelled and their connections closed, and `run` returns without waiting further (invariant 6). Nothing committed is lost; an interrupted growth step is retried from the queue.
@@ -80,9 +78,9 @@ Judge and embedding failures never reach a status: retrieval failures that are n
 go build -o topictree ./cmd/topictree
 export TOPICTREE_TOKEN=$(openssl rand -hex 32)
 ./topictree serve --db sqlite:///tmp/topictree.db
-# topictree: no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off
-# topictree: no growth model (--llm): recall only, exchanges are stored and queued but not grown
-# topictree: serving on http://127.0.0.1:7477 (db sqlite:///tmp/topictree.db)
+# topictree serve needs three models and is missing:
+#   - a growth model: topictree login chatgpt (or: claude, cliproxy, anthropic, openai)
+#   ... on http://127.0.0.1:7477 (db sqlite:///tmp/topictree.db)
 ```
 
 With models:

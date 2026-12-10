@@ -21,7 +21,6 @@ import (
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
-	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
 )
@@ -273,27 +272,29 @@ func TestServeEndToEnd(t *testing.T) {
 	in.done <- nil // for the cleanup
 }
 
-// Without a growth model, exchanges are stored and queued but not grown, and
-// startup says so.
-func TestServeRecallOnly(t *testing.T) {
-	m, err := newModels(config{Judge: "clef"})
-	if err != nil {
-		t.Fatal(err)
+// serve refuses to start without growth, embedding and judge models, and
+// names each missing one with the command that connects it.
+func TestServeRequiresModels(t *testing.T) {
+	args := []string{"serve", "--addr", "127.0.0.1:0", "--token", token, "--db", "sqlite://" + filepath.Join(t.TempDir(), "topictree.db"), "--config", writeConfig(t, "{}")}
+	err := runWith(t.Context(), args, strings.NewReader(""), io.Discard, io.Discard, newModels)
+	missing, ok := errors.AsType[*missingModelsError](err)
+	if !ok || len(missing.Missing) != 3 {
+		t.Fatalf("serve with nothing connected = %v, want 3 missing models", err)
 	}
-	if m.Growth != nil || len(m.Notes) != 2 {
-		t.Fatalf("newModels without credentials = %+v", m)
+	for _, want := range []string{"topictree login chatgpt", "topictree login cloudflare", "growth model", "bge-m3", "Clef"} {
+		if !strings.Contains(err.Error(), want) {
+			t.Errorf("error does not mention %q:\n%v", want, err)
+		}
 	}
-	in := start(t, m)
-	var st struct {
-		Growth bool              `json:"growth"`
-		Queue  store.QueueStatus `json:"queue"`
-	}
-	if code := in.call(t, "POST", base+"/exchanges", exchange("Kafka brokers", "ok"), nil); code != 201 {
-		t.Fatalf("exchange = %d", code)
-	}
-	in.call(t, "GET", base+"/status", nil, &st)
-	if st.Growth || st.Queue.Pending != 1 {
-		t.Errorf("status = %+v, want growth off and 1 pending", st)
+	// Each model alone is not enough.
+	for _, m := range []models{
+		{Growth: growthModel()},
+		{Embed: scripted.Embedder{}.Embed, Judge: retrieval.JudgeFunc(downJudge)},
+		{Growth: growthModel(), Embed: scripted.Embedder{}.Embed},
+	} {
+		if err := m.check(); err == nil {
+			t.Errorf("check(%+v) = nil", m)
+		}
 	}
 }
 
@@ -357,7 +358,7 @@ func TestServeShutdownBounded(t *testing.T) {
 }
 
 func TestParseServe(t *testing.T) {
-	env := map[string]string{"HOME": "/home/u", "TOPICTREE_TOKEN": "from-env", "TOPICTREE_JUDGE": "none", "CLOUDFLARE_ACCOUNT_ID": "acct"}
+	env := map[string]string{"HOME": "/home/u", "TOPICTREE_TOKEN": "from-env", "CLOUDFLARE_ACCOUNT_ID": "acct"}
 	getenv := func(k string) string { return env[k] }
 	cfgFile := writeConfig(t, `{"token":"from-file","addr":"127.0.0.1:9999","max-body":2048,"llm":"anthropic","llm-model":"claude-x","llm-key":"k"}`)
 
@@ -366,7 +367,7 @@ func TestParseServe(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Flags win, then the environment, then the file, then defaults.
-	if c.Addr != "127.0.0.1:1" || c.Token != "from-env" || c.Judge != "none" || c.MaxBody != 2048 || c.CFAccount != "acct" ||
+	if c.Addr != "127.0.0.1:1" || c.Token != "from-env" || c.MaxBody != 2048 || c.CFAccount != "acct" ||
 		c.LLM != "anthropic" || c.ShutdownTimeout != 10*time.Second || c.DB != "sqlite:///home/u/.local/share/topictree/topictree.db" {
 		t.Errorf("parseServe = %+v", c)
 	}
@@ -423,102 +424,18 @@ func TestRedact(t *testing.T) {
 	}
 }
 
-// --judge picks the judge; the gate is the judge's default unless
-// --judge-confidence overrides it.
-func TestNewJudge(t *testing.T) {
-	tests := []struct {
-		name     string
-		judge    string
-		gate     float64
-		cf       bool
-		want     string
-		wantGate float64
-	}{
-		{"clef default gate", "clef", 0, true, "*clef.Client", tree.ClefConfidence},
-		{"clef own gate", "clef", 0.6, true, "*clef.Client", 0.6},
-		{"clef without credentials", "clef", 0, false, "<nil>", 0},
-		{"none", "none", 0, true, "<nil>", 0},
-	}
-	for _, tt := range tests {
-		c := config{Judge: tt.judge, JudgeConfidence: tt.gate}
-		if tt.cf {
-			c.CFAccount, c.CFToken = "a", "t"
+// The Clef gate is its default unless --judge-confidence overrides it.
+func TestJudgeGate(t *testing.T) {
+	for _, tt := range []struct{ gate, want float64 }{{0, tree.ClefConfidence}, {0.6, 0.6}} {
+		m, _ := newModels(config{Judge: "clef", JudgeConfidence: tt.gate, CFAccount: "a", CFToken: "t"})
+		if fmt.Sprintf("%T", m.Judge) != "*clef.Client" || m.JudgeConfidence != tt.want {
+			t.Errorf("gate %v: judge %T, gate %v; want *clef.Client, %v", tt.gate, m.Judge, m.JudgeConfidence, tt.want)
 		}
-		j, gate, err := newJudge(c, tt.cf)
-		if got := fmt.Sprintf("%T", j); err != nil || got != tt.want || gate != tt.wantGate {
-			t.Errorf("%s: newJudge = %s, %v, %v; want %s, %v", tt.name, got, gate, err, tt.want, tt.wantGate)
-		}
-	}
-	if _, _, err := newJudge(config{Judge: "jev"}, true); err == nil {
-		t.Error("--judge jev: no error (not implemented yet)")
 	}
 	getenv := func(string) string { return "" }
-	for _, args := range [][]string{{"--judge", "jev"}, {"--judge-confidence", "1.5"}, {"--judge-confidence", "-0.1"}} {
-		c, err := parseServe(append([]string{"--token", "x", "--config", writeConfig(t, "{}")}, args...), io.Discard, getenv)
-		if err == nil {
-			_, err = newModels(c)
-		}
-		if err == nil {
+	for _, args := range [][]string{{"--judge", "jev"}, {"--judge", "none"}, {"--judge-confidence", "1.5"}, {"--judge-confidence", "-0.1"}} {
+		if _, err := parseServe(append([]string{"--token", "x", "--config", writeConfig(t, "{}")}, args...), io.Discard, getenv); err == nil {
 			t.Errorf("serve %v: no error", args)
 		}
-	}
-}
-
-// Every optional model can be off: newJudge and newModels leave an untyped
-// nil (not a nil pointer in an interface), and recall still answers, by RRF,
-// with clef_error "judge: none".
-func TestModelsOffRecall(t *testing.T) {
-	ctx := t.Context()
-	db, err := sqlite.Open(ctx, filepath.Join(t.TempDir(), "topictree.db"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer db.Close()
-	ws, err := db.Workspace(workspace)
-	if err != nil {
-		t.Fatal(err)
-	}
-	x, err := ws.PutExchange(ctx, store.NewExchange{ConversationID: conversation, User: store.ExchangeText{Text: "Kafka brokers need three replicas"}, Assistant: []store.ExchangeText{{Text: "yes"}}, RetentionAllowed: true})
-	if err != nil {
-		t.Fatal(err)
-	}
-	node := tree.NewUUID()
-	if _, err := ws.ApplyOps(ctx, tree.ApplyRequest{UserMessageID: x.UserMessageID, Ops: []tree.Op{
-		{Op: "create_node", ID: node, Kind: string(tree.NodeTopic), Title: "Kafka brokers"},
-		{Op: "attach", NodeID: node, UserMessageID: x.UserMessageID},
-	}}); err != nil {
-		t.Fatal(err)
-	}
-	for _, c := range []config{
-		{Judge: "none"},
-		{Judge: "clef"},                // no credentials: no judge, no embedder
-		{Judge: "none", LLM: "openai"}, // growth needs embeddings: no growth, no aux
-	} {
-		m, err := newModels(c)
-		if err != nil {
-			t.Fatal(err)
-		}
-		if m.Judge != nil || m.Aux != nil || m.Growth != nil || m.Embed != nil || m.grower() != nil {
-			t.Fatalf("newModels(%+v) = %+v, want every model nil", c, m)
-		}
-		rv := m.retriever()
-		r, ok, err := rv.Retrieve(ctx, ws, ws.ReadSnapshot, retrieval.Query{Text: "Kafka brokers", MessageID: tree.NewUUID()})
-		if err != nil || !ok {
-			t.Fatalf("recall with %+v = %v, %v, %v", c, r, ok, err)
-		}
-		if r.Timing.DecidedBy != "rrf" || r.Timing.ClefError == nil || *r.Timing.ClefError != "judge: none" || r.Timing.Delivered != 1 {
-			t.Errorf("recall with %+v: timing %+v", c, r.Timing)
-		}
-	}
-}
-
-// A growth model without an embedder leaves growth off instead of failing
-// later in a growth goroutine.
-func TestGrowerNeedsEmbed(t *testing.T) {
-	if g := (models{Growth: growthModel()}).grower(); g != nil {
-		t.Errorf("grower without Embed = %v, want nil", g)
-	}
-	if g := (models{Growth: growthModel(), Embed: scripted.Embedder{}.Embed}).grower(); g == nil {
-		t.Error("grower with Embed and Growth = nil")
 	}
 }

@@ -28,9 +28,8 @@ import (
 	"github.com/asheswook/topictree/internal/workersai"
 )
 
-// models are the model clients serve wires into the server. Each may be
-// nil: no Embed means no dense search (and no growth), no Judge means judge
-// "none", no Growth means recall only, no Aux means no auxiliary model.
+// models are the model clients serve wires into the server. Embed, Judge
+// and Growth are required (check); Aux is optional.
 type models struct {
 	Embed func(ctx context.Context, texts []string) ([][]float64, error)
 	Judge retrieval.Judge
@@ -43,14 +42,46 @@ type models struct {
 	Notes []string
 }
 
-// grower is the growth of m, nil when growth is off: it needs both a
-// growth model and an embedder.
-func (m models) grower() *growth.Grower {
-	g, err := growth.New(m.Embed, m.Growth)
-	if err != nil {
-		return nil
+// missingModelsError lists the required models serve does not have, each
+// with the command that connects it.
+type missingModelsError struct {
+	Missing []string
+}
+
+func (e *missingModelsError) Error() string {
+	var b strings.Builder
+	b.WriteString("topictree serve needs three models and is missing:")
+	for _, m := range e.Missing {
+		b.WriteString("\n  - ")
+		b.WriteString(m)
 	}
-	return g
+	b.WriteString("\nConnect them, then run topictree serve again (docs/LOGIN.md).")
+	return b.String()
+}
+
+// Missing-model lines, shared by check and newModels.
+const (
+	missingGrowth = "a growth model: topictree login chatgpt (or: claude, cliproxy, anthropic, openai)"
+	missingEmbed  = "the bge-m3 embedder (Workers AI): topictree login cloudflare"
+	missingJudge  = "the Clef judge (Workers AI): topictree login cloudflare"
+)
+
+// check reports the required models m lacks.
+func (m models) check() error {
+	var missing []string
+	if m.Growth == nil {
+		missing = append(missing, missingGrowth)
+	}
+	if m.Embed == nil {
+		missing = append(missing, missingEmbed)
+	}
+	if m.Judge == nil {
+		missing = append(missing, missingJudge)
+	}
+	if missing != nil {
+		return &missingModelsError{Missing: missing}
+	}
+	return nil
 }
 
 // retriever is the recall of m.
@@ -62,72 +93,39 @@ func (m models) retriever() retrieval.Retriever {
 // timeout of their own.
 const modelTimeout = 5 * time.Minute
 
-// newModels builds the model clients from the configuration.
+// newModels builds the model clients from the configuration. It fails with
+// *missingModelsError unless growth, embedding and the judge are all
+// connected.
 func newModels(c config) (models, error) {
 	var m models
 	cf := c.CFAccount != "" && c.CFToken != ""
 	if cf {
 		m.Embed = (&embed.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}}).Embed
-	} else {
-		m.Notes = append(m.Notes, "no Workers AI credentials (--cf-account, --cf-token): dense search and the Clef judge are off")
-	}
-	judge, gate, err := newJudge(c, cf)
-	if err != nil {
-		return m, err
-	}
-	m.Judge, m.JudgeConfidence = judge, gate
-	if c.LLM == "" {
-		m.Notes = append(m.Notes, "no growth model (--llm): recall only, exchanges are stored and queued but not grown")
-		return m, nil
-	}
-	if !cf {
-		m.Notes = append(m.Notes, "growth is off: it needs bge-m3 embeddings (--cf-account, --cf-token)")
-		return m, nil
-	}
-	client := &http.Client{Timeout: modelTimeout}
-	aux := llm.Auxiliary(c.LLMModel, llm.AuxOptions{})
-	if c.AuxModel != "" {
-		aux.Model = c.AuxModel
-	}
-	auxClient := &http.Client{Timeout: aux.Timeout + 5*time.Second}
-	m.AuxTimeout = aux.Timeout
-	switch c.LLM {
-	case "openai":
-		m.Growth = &llm.OpenAI{APIKey: c.LLMKey, Model: c.LLMModel, Effort: c.LLMEffort, BaseURL: c.LLMBaseURL, HTTP: client}
-		m.Aux = &llm.OpenAI{APIKey: c.LLMKey, Model: aux.Model, Effort: aux.Effort, BaseURL: c.LLMBaseURL, HTTP: auxClient}
-	case "anthropic":
-		m.Growth = &llm.Anthropic{APIKey: c.LLMKey, Model: c.LLMModel, BaseURL: c.LLMBaseURL, HTTP: client}
-		m.Aux = &llm.Anthropic{APIKey: c.LLMKey, Model: aux.Model, BaseURL: c.LLMBaseURL, HTTP: auxClient}
-	}
-	m.Notes = append(m.Notes, fmt.Sprintf("growth: %s %s; recall auxiliary: %s", c.LLM, c.LLMModel, aux.Model))
-	return m, nil
-}
-
-// newJudge returns the recall judge named by --judge and its confidence
-// gate: --judge-confidence if set, else the judge's own default. Gates are
-// judge-specific (docs/JUDGES.md). Judge "none", and Clef without Workers AI
-// credentials, is an untyped nil: recall then decides by the auxiliary
-// model, then RRF. A new judge, such as Jev, is a client satisfying
-// retrieval.Judge plus one case here.
-//
-//nolint:ireturn // picks the judge named in the configuration
-func newJudge(c config, cf bool) (retrieval.Judge, float64, error) {
-	gate := func(def float64) float64 {
+		m.Judge = &clef.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeout}}}
+		m.JudgeConfidence = tree.ClefConfidence
 		if c.JudgeConfidence != 0 {
-			return c.JudgeConfidence
+			m.JudgeConfidence = c.JudgeConfidence
 		}
-		return def
 	}
-	switch c.Judge {
-	case "clef":
-		if !cf {
-			return nil, 0, nil // reported with the missing credentials
+	if c.LLM != "" {
+		client := &http.Client{Timeout: modelTimeout}
+		aux := llm.Auxiliary(c.LLMModel, llm.AuxOptions{})
+		if c.AuxModel != "" {
+			aux.Model = c.AuxModel
 		}
-		return &clef.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeout}}}, gate(tree.ClefConfidence), nil
-	case "none":
-		return nil, 0, nil
+		auxClient := &http.Client{Timeout: aux.Timeout + 5*time.Second}
+		m.AuxTimeout = aux.Timeout
+		switch c.LLM {
+		case "openai":
+			m.Growth = &llm.OpenAI{APIKey: c.LLMKey, Model: c.LLMModel, Effort: c.LLMEffort, BaseURL: c.LLMBaseURL, HTTP: client}
+			m.Aux = &llm.OpenAI{APIKey: c.LLMKey, Model: aux.Model, Effort: aux.Effort, BaseURL: c.LLMBaseURL, HTTP: auxClient}
+		case "anthropic":
+			m.Growth = &llm.Anthropic{APIKey: c.LLMKey, Model: c.LLMModel, BaseURL: c.LLMBaseURL, HTTP: client}
+			m.Aux = &llm.Anthropic{APIKey: c.LLMKey, Model: aux.Model, BaseURL: c.LLMBaseURL, HTTP: auxClient}
+		}
+		m.Notes = append(m.Notes, fmt.Sprintf("growth: %s %s; recall auxiliary: %s", c.LLM, c.LLMModel, aux.Model))
 	}
-	return nil, 0, fmt.Errorf("topictree serve: --judge %q: want clef or none", c.Judge)
+	return m, m.check()
 }
 
 // openServer opens the database named by dsn and returns a server on it
@@ -177,6 +175,13 @@ func openServer(ctx context.Context, dsn, token string) (*server.Server, io.Clos
 // short is retried from the queue).
 func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) error {
 	log := slog.New(slog.NewTextHandler(stderr, &slog.HandlerOptions{Level: cfg.LogLevel}))
+	if err := m.check(); err != nil {
+		return err
+	}
+	grower, err := growth.New(m.Embed, m.Growth)
+	if err != nil {
+		return err
+	}
 	srv, st, err := openServer(ctx, cfg.DB, cfg.Token)
 	if err != nil {
 		return err
@@ -184,7 +189,7 @@ func serve(ctx context.Context, cfg config, m models, stdout, stderr io.Writer) 
 	// A committed transaction is durable on both stores; Close only
 	// releases connections, so its error has nowhere useful to go.
 	closeStore := func() { _ = st.Close() }
-	srv.Grower, srv.Retriever, srv.MaxBody, srv.Log = m.grower(), m.retriever(), cfg.MaxBody, log
+	srv.Grower, srv.Retriever, srv.MaxBody, srv.Log = grower, m.retriever(), cfg.MaxBody, log
 
 	ln, err := net.Listen("tcp", cfg.Addr)
 	if err != nil {
