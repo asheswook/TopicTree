@@ -43,7 +43,7 @@ The facts below were verified on 2026-12-09 against Claude Code (code.claude.com
 | Event | Input used | Output |
 |---|---|---|
 | `UserPromptSubmit` (command hook, exec form, `timeout` 10) | `session_id`, `prompt_id`, `prompt` | `{"hookSpecificOutput":{"hookEventName":"UserPromptSubmit","additionalContext":"…"}}`, or nothing |
-| `Stop` (command hook, exec form, `async: true`, `timeout` 30) | `session_id`, `prompt_id`, `last_assistant_message` | nothing. It never blocks |
+| `Stop` (command hook, exec form, synchronous, `timeout` 30) | `session_id`, `prompt_id`, `last_assistant_message` | nothing. It never blocks |
 | `StopFailure` | — | Not installed. Its `last_assistant_message` is the API error string; `topictree hook claude stop` also ignores input whose `hook_event_name` is `StopFailure` |
 
 - `topictree install claude [--write] [--bin topictree]` writes a **local plugin marketplace** under `$XDG_DATA_HOME/topictree/claude-marketplace/`:
@@ -67,7 +67,7 @@ The facts below were verified on 2026-12-09 against Claude Code (code.claude.com
 | Event | Input used | Output |
 |---|---|---|
 | `UserPromptSubmit` (command, `timeout` 10, `additionalContextLimit` 16000) | `session_id`, `turn_id`, `prompt` | same `hookSpecificOutput` JSON, or nothing |
-| `Stop` (command, `async: true`, `timeout` 30) | `session_id`, `turn_id`, `last_assistant_message` (can be null; skipped if so) | nothing (exit 0 with no output is success; plain text is invalid here) |
+| `Stop` (command, synchronous, `timeout` 30) | `session_id`, `turn_id`, `last_assistant_message` (can be null; skipped if so) | nothing (exit 0 with no output is success; plain text is invalid here) |
 
 - `topictree install codex [--write] [--bin topictree]` merges into `$CODEX_HOME` (default `~/.codex`):
   - `hooks.json`: topictree's two handlers are added as their own matcher groups; earlier topictree groups (recognised by `hook codex` in the command) are replaced, every other key, event and handler is kept.
@@ -107,7 +107,19 @@ Resources: `topictree://nodes` (every live node) and the template `topictree://n
 ## Verified vs not verified
 
 - Verified here: every stdin→stdout mapping against sample payloads with the documented fields (golden tests), fail-open, turn pairing in both stores, Claude's character budget, an end-to-end run through `run()`, the MCP server through the SDK's in-memory client, install merges in a temporary HOME, and the OpenCode plugin's type-check against `@opencode/plugin@2.4.6` plus a bun test with a fake context.
-- Not verified: real agent processes. No Claude Code, Codex or OpenCode was run against these hooks, the plugin or `topictree mcp`; behaviour such as trust prompts, async hook scheduling, spilling, and whether OpenCode's `experimental.idle` fires as documented is taken from the documentation only.
+- **Live test, 2026-12-10:** Claude Code 2.1.322 (`claude -p --plugin-dir`, the generated plugin) and Codex CLI 0.175.0 (`codex exec`, isolated `CODEX_HOME`, `--dangerously-bypass-hook-trust`) ran against `topictree serve`.
+  - Verified:
+    - Claude's `UserPromptSubmit` stores the turn; its `Stop` records the reply and queues the exchange.
+    - On the next session, Claude's injected recall reached the model, which answered from it and said it came from the knowledge tree.
+    - Codex's `UserPromptSubmit` injected recall that Claude had recorded (same workspace, across agents), and Codex answered from it.
+    - Codex's `Stop` records the reply.
+  - Found and fixed: Stop hooks were `async: true`. Codex kills async hooks when a non-interactive `codex exec` process exits, so the reply was lost; Claude documents the same for `-p`. Stop now runs synchronously. It is one local HTTP request with an 8 s client cap, and it fails open.
+  - Still not verified:
+    - Claude's interactive plugin install through the marketplace commands (the test used `--plugin-dir`).
+    - Codex's interactive `/hooks` trust flow.
+    - `topictree mcp` launched by an agent.
+    - OpenCode.
+    - Growth with real models (the test attached the exchange by hand, so recall served an RRF selection).
 
 ## Corrections to the original spec (found while implementing)
 

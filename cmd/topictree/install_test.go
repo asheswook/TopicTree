@@ -89,7 +89,7 @@ func TestInstallClaude(t *testing.T) {
 	if submit["command"] != "topictree" || !slices.Equal(toStrings(submit["args"]), []string{"hook", "claude", "user-prompt-submit"}) || submit["timeout"] != float64(hookTimeout) || submit["async"] != nil {
 		t.Errorf("UserPromptSubmit handler = %v", submit)
 	}
-	if stop["async"] != true || !slices.Equal(toStrings(stop["args"]), []string{"hook", "claude", "stop"}) {
+	if stop["async"] != nil || !slices.Equal(toStrings(stop["args"]), []string{"hook", "claude", "stop"}) {
 		t.Errorf("Stop handler = %v", stop)
 	}
 	mcpCfg := readJSON(t, filepath.Join(root, "plugins/topictree/.mcp.json"))["mcpServers"].(map[string]any)["topictree"].(map[string]any)
@@ -181,7 +181,7 @@ model = "gpt-6.2-mini"
 		t.Fatalf("Stop = %v, want the user's hook then topictree's", stop)
 	}
 	ourStop := stop[1].(map[string]any)["hooks"].([]any)[0].(map[string]any)
-	if ourStop["command"] != `'/opt/topictree bin/topictree' hook codex stop` || ourStop["async"] != true {
+	if ourStop["command"] != `'/opt/topictree bin/topictree' hook codex stop` || ourStop["async"] != nil {
 		t.Errorf("topictree Stop handler = %v", ourStop)
 	}
 	submit := hooks["UserPromptSubmit"].([]any)[0].(map[string]any)["hooks"].([]any)[0].(map[string]any)

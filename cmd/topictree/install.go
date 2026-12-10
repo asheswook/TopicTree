@@ -194,7 +194,7 @@ func claudeInstall(dataHome, bin string) ([]installFile, []string) {
 				"type": "command", "command": bin, "args": []string{"hook", "claude", "user-prompt-submit"}, "timeout": hookTimeout,
 			}}}},
 			"Stop": []any{map[string]any{"hooks": []any{map[string]any{
-				"type": "command", "command": bin, "args": []string{"hook", "claude", "stop"}, "async": true, "timeout": 30,
+				"type": "command", "command": bin, "args": []string{"hook", "claude", "stop"}, "timeout": 30,
 			}}}},
 		},
 	}
@@ -236,7 +236,7 @@ func codexInstall(dir, bin string) ([]installFile, []string) {
 	}
 	ours := map[string]map[string]any{
 		"UserPromptSubmit": {"type": "command", "command": quoted + codexHookMarker + "user-prompt-submit", "timeout": hookTimeout, "additionalContextLimit": codexContextLimit},
-		"Stop":             {"type": "command", "command": quoted + codexHookMarker + "stop", "async": true, "timeout": 30},
+		"Stop":             {"type": "command", "command": quoted + codexHookMarker + "stop", "timeout": 30},
 	}
 	files := []installFile{
 		{Path: filepath.Join(dir, "hooks.json"), Merge: func(old []byte) ([]byte, error) { return mergeCodexHooks(old, ours) }},
