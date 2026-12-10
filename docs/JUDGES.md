@@ -12,7 +12,7 @@ The judge is the fast path; the gate decides how often it is trusted alone.
 | `--judge` | Client | Default gate | State |
 |---|---|---|---|
 | `clef` (default) | `internal/clef` (Workers AI `@cf/cloudflare/clef`) | 0.35 (`tree.ClefConfidence`, upstream's deployed gate) | implemented |
-| `none` | none: `retrieval.Retriever.Judge` is nil (`clef_error` is `"judge: none"`) | — | implemented; the auxiliary model, then RRF, decide |
+| `none` | — | — | removed: `topictree serve` requires a judge (docs/LOGIN.md). `retrieval` still treats a nil `Judge` as "judge: none" for its own tests |
 | `jev` | — | to be calibrated | **extension point, not implemented** |
 
 `--judge-confidence` (env `TOPICTREE_JUDGE_CONFIDENCE`, config key `judge-confidence`) overrides the gate of the chosen judge; 0 (the default) means that judge's own default. The gate is `retrieval.Retriever.Gate`; retrieval does not read the package constant, except that a zero gate falls back to `tree.ClefConfidence` so the upstream parity cases run unchanged with the Clef default.

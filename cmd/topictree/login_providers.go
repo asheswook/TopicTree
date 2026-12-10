@@ -127,7 +127,7 @@ func loginClaude(ctx context.Context, args []string, e cmdEnv) error {
 	}
 	path, err := exec.LookPath(*bin)
 	if err != nil {
-		return fmt.Errorf("Claude Code is not installed (%w); install it and sign in with claude, then run this again", err)
+		return fmt.Errorf("claude (Claude Code) is not installed (%w); install it and sign in with claude, then run this again", err)
 	}
 	if path, err = filepath.Abs(path); err != nil {
 		return err

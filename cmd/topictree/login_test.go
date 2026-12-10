@@ -256,7 +256,7 @@ func TestLoginClaude(t *testing.T) {
 		t.Errorf("stored = %+v, %v", c, err)
 	}
 	e = newLoginEnv(t, "")
-	if err := runLogin(t.Context(), []string{"claude", "--credentials", "file", "--bin", filepath.Join(t.TempDir(), "none")}, e.cmdEnv); err == nil || !strings.Contains(err.Error(), "not installed") {
+	if err := runLogin(t.Context(), []string{"claude", "--credentials", "file", "--bin", filepath.Join(t.TempDir(), "none")}, e.cmdEnv); err == nil || !strings.Contains(err.Error(), "is not installed") {
 		t.Errorf("login claude without claude = %v", err)
 	}
 }

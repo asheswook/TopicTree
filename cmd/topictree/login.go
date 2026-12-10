@@ -43,10 +43,10 @@ type cmdEnv struct {
 func (e cmdEnv) line(prompt string) (string, error) {
 	fmt.Fprint(e.stderr, prompt)
 	s, err := e.stdin.ReadString('\n')
-	if err != nil && !(errors.Is(err, io.EOF) && s != "") {
-		if errors.Is(err, io.EOF) {
-			return "", errors.New("no input on stdin")
-		}
+	switch {
+	case errors.Is(err, io.EOF) && s == "":
+		return "", errors.New("no input on stdin")
+	case err != nil && !errors.Is(err, io.EOF):
 		return "", err
 	}
 	return strings.TrimSpace(s), nil
@@ -115,7 +115,7 @@ func runLogin(ctx context.Context, args []string, e cmdEnv) error {
 	case "cloudflare":
 		err = loginCloudflare(ctx, args[1:], e)
 	case "opencode":
-		return errors.New("topictree login opencode: not built yet; see docs/LOGIN.md")
+		return errors.New("login opencode: not built yet; see docs/LOGIN.md")
 	default:
 		fmt.Fprint(e.stderr, loginUsage)
 		return fmt.Errorf("topictree login: unknown provider %q", args[0])
@@ -124,7 +124,7 @@ func runLogin(ctx context.Context, args []string, e cmdEnv) error {
 		return nil
 	}
 	if err != nil {
-		return fmt.Errorf("topictree login %s: %w", args[0], err)
+		return fmt.Errorf("login %s: %w", args[0], err)
 	}
 	return nil
 }
@@ -182,8 +182,12 @@ type httpStatusError struct {
 
 func (e *httpStatusError) Error() string { return fmt.Sprintf("HTTP %d: %s", e.Status, e.Body) }
 
-// storeOrErr opens the credential store named by a --credentials flag.
+// storeOrErr opens the credential store named by a --credentials flag, else
+// by $TOPICTREE_CREDENTIALS, as serve does.
 func storeOrErr(kind string, e cmdEnv) (*auth.Store, error) {
+	if kind == "" {
+		kind = e.getenv("TOPICTREE_CREDENTIALS")
+	}
 	return credentialStore(kind, e.getenv)
 }
 

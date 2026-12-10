@@ -302,8 +302,7 @@ func TestIDToken(t *testing.T) {
 	}
 	parts := strings.Split(good, ".")
 	other, _ := rsa.GenerateKey(rand.Reader, 2048)
-	forged := *is
-	forged.key = other
+	forged := &issuer{t: t, srv: is.srv, key: other, now: is.now}
 	for name, tok := range map[string]string{
 		"wrong audience": is.idToken("u", "someone-else", "n"),
 		"tampered":       parts[0] + "." + base64.RawURLEncoding.EncodeToString([]byte(`{"iss":"`+is.srv.URL+`","sub":"evil","aud":"oaiapp_1","exp":9999999999}`)) + "." + parts[2],

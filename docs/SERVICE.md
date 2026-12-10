@@ -22,16 +22,16 @@ This phase builds the resident process that runs a knowledge tree for coding age
   | `-shutdown-timeout` | `10s` | bound on shutdown after SIGINT/SIGTERM |
   | `-max-body` | `1048576` | request body limit (bytes) |
   | `-log-level` | `info` | slog level (logs go to stderr) |
-  | `-cf-account`, `-cf-token` | `$CLOUDFLARE_ACCOUNT_ID`, `$CLOUDFLARE_API_TOKEN` | Workers AI (Clef, bge-m3) |
-  | `-judge` | `clef` | `clef` or `none` (none: aux model, then RRF top 3); docs/JUDGES.md |
+  | `-cf-account`, `-cf-token` | `$CLOUDFLARE_ACCOUNT_ID`, `$CLOUDFLARE_API_TOKEN`, else `topictree login cloudflare` | Workers AI (Clef, bge-m3) |
+  | `-judge` | `clef` | the recall judge; `clef` is the only one (docs/JUDGES.md) |
   | `-judge-confidence` | the judge's (clef 0.35) | confidence at or above which the judge decides alone |
-  | `-llm` | (none) | growth provider `openai` or `anthropic` |
-  | `-llm-model`, `-llm-key`, `-llm-effort`, `-llm-base-url` | | growth model; the key defaults to `$OPENAI_API_KEY` / `$ANTHROPIC_API_KEY` |
-  | `-aux-model` | `llm.Auxiliary(llm-model)` | recall auxiliary model of the same provider |
+  | `-growth` | the only connected provider | growth provider: `chatgpt`, `claude-cli`, `cliproxy`, `anthropic` or `openai` (docs/LOGIN.md); an error if several are connected and none is chosen |
+  | `-growth-model`, `-aux-model`, `-effort` | the provider's preset | override the growth model, the recall auxiliary model and the growth reasoning effort |
+  | `-credentials` | the OS keychain if there is one | credential store: `keychain`, `secret-tool` or `file` (`$XDG_CONFIG_HOME/topictree/credentials.json`) |
 
 - Required models. `serve` exits non-zero before opening the store unless a growth model, the bge-m3 embedder and the Clef judge are all connected. The message lists each missing one with the `topictree login …` command that connects it (docs/LOGIN.md).
 - `serve` follows guide concurrency shape 2. Inside `run`:
-  - `http.Server.Serve` and the growth loop (`server.Server.Run`) run under an errgroup. `Run` starts one drain goroutine per workspace with open queue items (found at start, then every 30 s poll, and at once when an exchange or a requeue wakes it). A drain grows that workspace's queue step by step and ends when a claim finds nothing runnable. Every drain is awaited by `Run`. Without a growth model `Run` returns at once.
+  - `http.Server.Serve` and the growth loop (`server.Server.Run`) run under an errgroup. `Run` starts one drain goroutine per workspace with open queue items (found at start, then every 30 s poll, and at once when an exchange or a requeue wakes it). A drain grows that workspace's queue step by step and ends when a claim finds nothing runnable. Every drain is awaited by `Run`. When a growth step fails with Workers AI error 3036 (the daily free allocation is used up), its claim is released without counting an attempt and every workspace's growth pauses until 00:00 UTC; `/status` reports the pause.
   - On SIGINT or SIGTERM: the listener closes, growth is cancelled (a growth step cut short releases its claim, so the item is retried in 60 s instead of after the 10 min lease), `Shutdown` lets requests in flight run until the timeout, and then the store is closed. The whole sequence shares one deadline (`-shutdown-timeout`). Past it, requests are cancelled and their connections closed, and `run` returns without waiting further (invariant 6). Nothing committed is lost; an interrupted growth step is retried from the queue.
 - Growth yields to question time (upstream `busy()`). The server counts recalls in flight, and no growth step claims while any recall runs. A claim already in progress finishes.
 - The growth memo is persisted per workspace in the store (`knowledge_tree_memo`, `ReadMemo`/`SaveMemo`).
@@ -50,7 +50,7 @@ Authentication is a bearer token from config. A single token is enough for now. 
 | `POST /v1/workspaces/{ws}/recall` | `{query, conversation_id, message_id?, max_bytes?}` returns `{text, timing}` or `{text:null}`. `message_id` (the turn being answered) is echoed in the packet; one is generated if absent | `KnowledgeTree.reference` → `retrieveTree` |
 | `POST /v1/workspaces/{ws}/exchanges` | `{conversation_id, user:{id?, text}, assistant:[{id?, text}], retention_allowed?}` (retention defaults to true) stores the messages and enqueues the user message in one transaction. Returns `201 {user_message_id, assistant_message_ids, sequence, queued, created:true}`. Repeating a stored exchange (same user id and conversation) returns `200` with `created:false` and writes nothing. | the daemon outbox `delivered` plus `enqueue` |
 | `POST /v1/workspaces/{ws}/forget` | `{user_message_ids:[...]}` returns `{touched, removed}` | `forget` |
-| `GET /v1/workspaces/{ws}/status` | `{queue:{pending,claimed,done,parked}, nodes, links, growth}` | `queueStatus` |
+| `GET /v1/workspaces/{ws}/status` | `{queue:{pending,claimed,done,parked}, nodes, links, growth, paused?:{reason, until}}`; `paused` is set while growth waits for the Workers AI daily allocation (error 3036) to reset at 00:00 UTC | `queueStatus` |
 | `POST /v1/workspaces/{ws}/requeue` | requeue parked items; returns `{requeued}` | `requeueParked` |
 | `GET /v1/workspaces/{ws}/nodes` | `{nodes:[{id,parent_id,kind,title,aliases,status,depth,revision,facts,owners}]}` for live nodes | snapshot |
 | `GET /v1/workspaces/{ws}/nodes/{id}` | `{node, children, links}` (404 if unknown); with `?sources=true` also `sources`, the node's 20 most recent owned exchanges as `ReadSources` returns them | snapshot |
@@ -77,17 +77,22 @@ Judge and embedding failures never reach a status: retrieval failures that are n
 ```sh
 go build -o topictree ./cmd/topictree
 export TOPICTREE_TOKEN=$(openssl rand -hex 32)
-./topictree serve --db sqlite:///tmp/topictree.db
-# topictree serve needs three models and is missing:
+./topictree serve --db sqlite:///tmp/topictree.db   # nothing connected yet
+# topictree: serve needs three models and is missing:
 #   - a growth model: topictree login chatgpt (or: claude, cliproxy, anthropic, openai)
-#   ... on http://127.0.0.1:7477 (db sqlite:///tmp/topictree.db)
+#   - the bge-m3 embedder (Workers AI): topictree login cloudflare
+#   - the Clef judge (Workers AI): topictree login cloudflare
+# Connect them, then run topictree serve again (docs/LOGIN.md).
 ```
 
-With models:
+With models connected (docs/LOGIN.md):
 
 ```sh
-CLOUDFLARE_ACCOUNT_ID=... CLOUDFLARE_API_TOKEN=... ANTHROPIC_API_KEY=... \
-  ./topictree serve --db sqlite:///tmp/topictree.db --llm anthropic --llm-model claude-sonnet-5
+./topictree login cloudflare
+./topictree login chatgpt          # or: claude, cliproxy, anthropic, openai
+./topictree serve --db sqlite:///tmp/topictree.db
+# topictree: growth: chatgpt gpt-6-luna; recall auxiliary: chatgpt gpt-6-luna
+# topictree: serving on http://127.0.0.1:7477 (db sqlite:///tmp/topictree.db)
 ```
 
 Requests:
@@ -118,14 +123,14 @@ Service examples (not installed): `deploy/dev.topictree.serve.plist` (launchd) a
 
 ## Code
 
-- `cmd/topictree`: `run`, flag and config parsing (`config.go`), model and store wiring plus the shutdown sequence (`serve.go`: `openServer` opens SQLite or Postgres and passes its `Workspace` and `QueuedWorkspaces` method values to `server.New`, `newModels` the optional model clients, each nil when off), and the typed HTTP client the hook and the MCP server use (`client.go`).
+- `cmd/topictree`: `run`, flag and config parsing (`config.go`), model and store wiring plus the shutdown sequence (`serve.go`: `openServer` opens SQLite or Postgres and passes its `Workspace` and `QueuedWorkspaces` method values to `server.New`, `newModels` in `providers.go` the model clients from the stored credentials and the preset table, failing when a required one is missing), the login commands (`login.go`, `login_providers.go`, `accounts.go`), and the typed HTTP client the hook and the MCP server use (`client.go`).
 - `internal/server`: `server.New(open, queued, token)`, routes (`http.ServeMux` method patterns), bearer auth, `MaxBytesReader`, the error switch, the recall-in-flight counter, and the growth loop `Run` (per-workspace drains, wakes, the snapshot cache, memo through the store). Handlers call the workspace handle, the `growth.Grower` and the `retrieval.Retriever` directly; there is no service layer.
 - Stores (`(*sqlite.Store).Workspace` and `(*postgres.Store).Workspace` return handles implementing `store.Workspace`; same contract in `internal/store/storetest`): `PutExchange` (workspace creation, sequence assignment, messages and enqueue in one transaction, idempotent retry), `QueuedWorkspaces`, `ReadMemo`/`SaveMemo`, `RecordTurn`/`CompleteTurn` (table `agent_turns`; phase 5). Node listing reads `ReadSnapshot`.
 
 ## Behaviour carried over from upstream
 
 - Recall returns no text when the tree is empty, or when retrieval fails for a non-cancellation reason. Upstream fell back to the old path; this product returns nothing and logs once.
-- The auxiliary model for recall follows `llm.Auxiliary`, the same family as the configured growth model.
+- The auxiliary model for recall is the growth provider's preset (docs/LOGIN.md), the same family as the growth model.
 - Growth claims per workspace, works through items one at a time in sequence order, and persists its memo through the store.
 
 ## Differences from upstream added in this phase

@@ -45,7 +45,7 @@ type missingModelsError struct {
 
 func (e *missingModelsError) Error() string {
 	var b strings.Builder
-	b.WriteString("topictree serve needs three models and is missing:")
+	b.WriteString("serve needs three models and is missing:")
 	for _, m := range e.Missing {
 		b.WriteString("\n  - ")
 		b.WriteString(m)
