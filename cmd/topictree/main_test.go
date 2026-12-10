@@ -89,7 +89,7 @@ func start(t *testing.T, m models, extra ...string) *instance {
 	pr, pw := io.Pipe()
 	in := &instance{cancel: cancel, done: make(chan error, 1), stderr: &syncBuffer{}}
 	go func() {
-		err := runWith(ctx, args, strings.NewReader(""), pw, in.stderr, func(config) (models, error) { return m, nil })
+		err := runWith(ctx, args, strings.NewReader(""), pw, in.stderr, func(context.Context, config) (models, error) { return m, nil })
 		pw.CloseWithError(errors.New("topictree exited"))
 		in.done <- err
 	}()
@@ -275,7 +275,8 @@ func TestServeEndToEnd(t *testing.T) {
 // serve refuses to start without growth, embedding and judge models, and
 // names each missing one with the command that connects it.
 func TestServeRequiresModels(t *testing.T) {
-	args := []string{"serve", "--addr", "127.0.0.1:0", "--token", token, "--db", "sqlite://" + filepath.Join(t.TempDir(), "topictree.db"), "--config", writeConfig(t, "{}")}
+	t.Setenv("XDG_CONFIG_HOME", t.TempDir())
+	args := []string{"serve", "--addr", "127.0.0.1:0", "--token", token, "--db", "sqlite://" + filepath.Join(t.TempDir(), "topictree.db"), "--config", writeConfig(t, "{}"), "--credentials", "file"}
 	err := runWith(t.Context(), args, strings.NewReader(""), io.Discard, io.Discard, newModels)
 	missing, ok := errors.AsType[*missingModelsError](err)
 	if !ok || len(missing.Missing) != 3 {
@@ -360,7 +361,7 @@ func TestServeShutdownBounded(t *testing.T) {
 func TestParseServe(t *testing.T) {
 	env := map[string]string{"HOME": "/home/u", "TOPICTREE_TOKEN": "from-env", "CLOUDFLARE_ACCOUNT_ID": "acct"}
 	getenv := func(k string) string { return env[k] }
-	cfgFile := writeConfig(t, `{"token":"from-file","addr":"127.0.0.1:9999","max-body":2048,"llm":"anthropic","llm-model":"claude-x","llm-key":"k"}`)
+	cfgFile := writeConfig(t, `{"token":"from-file","addr":"127.0.0.1:9999","max-body":2048,"growth":"anthropic","growth-model":"claude-x"}`)
 
 	c, err := parseServe([]string{"--config", cfgFile, "--addr", "127.0.0.1:1"}, io.Discard, getenv)
 	if err != nil {
@@ -368,7 +369,7 @@ func TestParseServe(t *testing.T) {
 	}
 	// Flags win, then the environment, then the file, then defaults.
 	if c.Addr != "127.0.0.1:1" || c.Token != "from-env" || c.MaxBody != 2048 || c.CFAccount != "acct" ||
-		c.LLM != "anthropic" || c.ShutdownTimeout != 10*time.Second || c.DB != "sqlite:///home/u/.local/share/topictree/topictree.db" {
+		c.Growth != "anthropic" || c.GrowthModel != "claude-x" || c.ShutdownTimeout != 10*time.Second || c.DB != "sqlite:///home/u/.local/share/topictree/topictree.db" {
 		t.Errorf("parseServe = %+v", c)
 	}
 
@@ -387,9 +388,6 @@ func TestParseServe(t *testing.T) {
 	delete(env, "TOPICTREE_TOKEN")
 	if _, err := parseServe(nil, io.Discard, getenv); err == nil || !strings.Contains(err.Error(), "token") {
 		t.Errorf("no token = %v", err)
-	}
-	if _, err := parseServe([]string{"--token", "x", "--llm", "openai"}, io.Discard, getenv); err == nil {
-		t.Error("--llm without a model: no error")
 	}
 	if _, err := parseServe([]string{"--token", "x", "--config", writeConfig(t, `{"max-body":"lots"}`)}, io.Discard, getenv); err == nil {
 		t.Error("bad config value: no error")
@@ -427,7 +425,7 @@ func TestRedact(t *testing.T) {
 // The Clef gate is its default unless --judge-confidence overrides it.
 func TestJudgeGate(t *testing.T) {
 	for _, tt := range []struct{ gate, want float64 }{{0, tree.ClefConfidence}, {0.6, 0.6}} {
-		m, _ := newModels(config{Judge: "clef", JudgeConfidence: tt.gate, CFAccount: "a", CFToken: "t"})
+		m, _ := newModels(t.Context(), config{Judge: "clef", JudgeConfidence: tt.gate, CFAccount: "a", CFToken: "t", Credentials: "file", getenv: tempEnv(t)})
 		if fmt.Sprintf("%T", m.Judge) != "*clef.Client" || m.JudgeConfidence != tt.want {
 			t.Errorf("gate %v: judge %T, gate %v; want *clef.Client, %v", tt.gate, m.Judge, m.JudgeConfidence, tt.want)
 		}
@@ -437,5 +435,18 @@ func TestJudgeGate(t *testing.T) {
 		if _, err := parseServe(append([]string{"--token", "x", "--config", writeConfig(t, "{}")}, args...), io.Discard, getenv); err == nil {
 			t.Errorf("serve %v: no error", args)
 		}
+	}
+}
+
+// tempEnv is an environment whose config directory is a temp dir, so the
+// file credential store is the test's own.
+func tempEnv(t *testing.T) func(string) string {
+	t.Helper()
+	dir := t.TempDir()
+	return func(k string) string {
+		if k == "XDG_CONFIG_HOME" {
+			return dir
+		}
+		return ""
 	}
 }

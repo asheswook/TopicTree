@@ -72,6 +72,9 @@ type Client struct {
 	// Account is the Cloudflare account id; Token is an API token allowed to
 	// run Workers AI.
 	Account, Token string
+	// TokenFunc, if set, returns the token for each call instead of Token
+	// (a wrangler OAuth token, which wrangler refreshes).
+	TokenFunc func(ctx context.Context) (string, error)
 	// BaseURL defaults to DefaultBaseURL.
 	BaseURL string
 	// HTTP defaults to http.DefaultClient.
@@ -114,7 +117,13 @@ func (c Client) run(ctx context.Context, model string, body []byte) ([]byte, err
 	if err != nil {
 		return nil, err
 	}
-	r.Header.Set("Authorization", "Bearer "+c.Token)
+	token := c.Token
+	if c.TokenFunc != nil {
+		if token, err = c.TokenFunc(ctx); err != nil {
+			return nil, fmt.Errorf("workers ai token: %w", err)
+		}
+	}
+	r.Header.Set("Authorization", "Bearer "+token)
 	r.Header.Set("Content-Type", "application/json")
 	resp, err := client.Do(r)
 	if err != nil {

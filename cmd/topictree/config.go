@@ -13,6 +13,8 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/asheswook/topictree/internal/auth"
 )
 
 // config is topictree serve's configuration. Every field is a flag; a flag that is
@@ -35,10 +37,14 @@ type config struct {
 	Judge           string
 	JudgeConfidence float64
 
-	// LLM is the growth model's provider: "openai", "anthropic" or "" (no
-	// growth). LLMModel is its model id; the auxiliary model for recall is
-	// llm.Auxiliary(LLMModel) unless AuxModel overrides it.
-	LLM, LLMModel, LLMKey, LLMEffort, LLMBaseURL, AuxModel string
+	// Growth is the growth provider (providers.go); "" means the only one
+	// connected. GrowthModel, AuxModel and Effort override its preset.
+	Growth, GrowthModel, AuxModel, Effort string
+
+	// Credentials is where logins are stored: "" picks the OS keychain
+	// where there is one, else "file" (credentialStore).
+	Credentials string
+	getenv      func(string) string
 }
 
 // fallbacks are other environment variables read when TOPICTREE_<flag> is unset.
@@ -65,12 +71,11 @@ func parseServe(args []string, stderr io.Writer, getenv func(string) string) (co
 	fs.StringVar(&c.CFToken, "cf-token", "", "Cloudflare API token for Workers AI")
 	fs.StringVar(&c.Judge, "judge", "clef", "recall judge: clef (docs/JUDGES.md)")
 	fs.Float64Var(&c.JudgeConfidence, "judge-confidence", 0, "confidence at or above which the judge decides alone (0: the judge's default, clef 0.35)")
-	fs.StringVar(&c.LLM, "llm", "", "growth model provider: openai or anthropic")
-	fs.StringVar(&c.LLMModel, "llm-model", "", "growth model id")
-	fs.StringVar(&c.LLMKey, "llm-key", "", "growth model API key (default $OPENAI_API_KEY or $ANTHROPIC_API_KEY)")
-	fs.StringVar(&c.LLMEffort, "llm-effort", "", "OpenAI reasoning effort for growth (empty: none)")
-	fs.StringVar(&c.LLMBaseURL, "llm-base-url", "", "provider API root (default the provider's)")
-	fs.StringVar(&c.AuxModel, "aux-model", "", "recall auxiliary model id (default chosen from --llm-model)")
+	fs.StringVar(&c.Growth, "growth", "", "growth provider: chatgpt, claude-cli, cliproxy, anthropic or openai (default: the only one connected)")
+	fs.StringVar(&c.GrowthModel, "growth-model", "", "growth model id (default: the provider's preset)")
+	fs.StringVar(&c.AuxModel, "aux-model", "", "recall auxiliary model id (default: the provider's preset)")
+	fs.StringVar(&c.Effort, "effort", "", "reasoning effort of the growth model (default: the provider's preset)")
+	fs.StringVar(&c.Credentials, "credentials", "", "credential store: keychain, secret-tool or file (default: the OS keychain if there is one)")
 	if err := fs.Parse(args); err != nil {
 		return c, err
 	}
@@ -80,14 +85,7 @@ func parseServe(args []string, stderr io.Writer, getenv func(string) string) (co
 	if err := overlay(fs, *configPath, getenv); err != nil {
 		return c, err
 	}
-	if c.LLMKey == "" {
-		switch c.LLM {
-		case "openai":
-			c.LLMKey = getenv("OPENAI_API_KEY")
-		case "anthropic":
-			c.LLMKey = getenv("ANTHROPIC_API_KEY")
-		}
-	}
+	c.getenv = getenv
 	if c.DB == "" {
 		c.DB = "sqlite://" + filepath.Join(xdg(getenv, "XDG_DATA_HOME", ".local/share"), "topictree", "topictree.db")
 	}
@@ -172,6 +170,20 @@ func readConfig(path string, explicit bool, getenv func(string) string) (map[str
 	return out, nil
 }
 
+// store opens the credential store of c.
+func (c config) store() (*auth.Store, error) {
+	return credentialStore(c.Credentials, c.getenv)
+}
+
+// credentialStore opens the credential store: kind as --credentials, with
+// the lock (and the file backend's file) under $XDG_CONFIG_HOME/topictree.
+func credentialStore(kind string, getenv func(string) string) (*auth.Store, error) {
+	if getenv == nil {
+		getenv = func(string) string { return "" }
+	}
+	return auth.Open(filepath.Join(xdg(getenv, "XDG_CONFIG_HOME", ".config"), "topictree"), kind, getenv("TOPICTREE_KEYCHAIN_SERVICE"))
+}
+
 func xdg(getenv func(string) string, name, fallback string) string {
 	if v := getenv(name); v != "" {
 		return v
@@ -187,10 +199,6 @@ func (c config) check() error {
 		return fmt.Errorf("topictree serve: --judge %q: want clef", c.Judge)
 	case c.JudgeConfidence < 0 || c.JudgeConfidence > 1:
 		return fmt.Errorf("topictree serve: --judge-confidence %v: want 0 to 1", c.JudgeConfidence)
-	case c.LLM != "" && c.LLM != "openai" && c.LLM != "anthropic":
-		return fmt.Errorf("topictree serve: --llm %q: want openai or anthropic", c.LLM)
-	case c.LLM != "" && (c.LLMModel == "" || c.LLMKey == ""):
-		return fmt.Errorf("topictree serve: --llm %s needs --llm-model and an API key", c.LLM)
 	case c.ShutdownTimeout <= 0:
 		return errors.New("topictree serve: --shutdown-timeout must be positive")
 	case c.MaxBody <= 0:

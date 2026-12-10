@@ -1,6 +1,9 @@
 // Command topictree is a topic-tree memory for coding agents (a Go port of
 // Cracker's knowledge tree).
 //
+//	topictree login <provider> [flags]   connect a model (docs/LOGIN.md)
+//	topictree accounts                   list what is connected
+//	topictree logout <provider>          disconnect one
 //	topictree serve [flags]              the HTTP API plus the growth loop
 //	topictree hook <agent> <event>       an agent hook (Claude Code, Codex)
 //	topictree mcp [flags]                the MCP server (stdio), a proxy to topictree serve
@@ -11,6 +14,7 @@
 package main
 
 import (
+	"bufio"
 	"context"
 	"errors"
 	"flag"
@@ -36,6 +40,9 @@ func main() {
 const usage = `usage: topictree <command> [flags]
 
 commands:
+  login     connect a model: chatgpt, claude, cliproxy, anthropic, openai, cloudflare
+  accounts  list what is connected
+  logout    disconnect a provider
   serve     run the HTTP API and the growth loop
   hook      run an agent hook: topictree hook <claude|codex> <user-prompt-submit|stop>
   mcp       run the MCP server on stdin/stdout
@@ -52,7 +59,7 @@ func run(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.
 
 // runWith is run with the function that builds the models from the
 // configuration, so tests can serve with scripted models.
-func runWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, build func(config) (models, error)) error {
+func runWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr io.Writer, build func(context.Context, config) (models, error)) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, usage)
 		return errors.New("no command")
@@ -66,11 +73,17 @@ func runWith(ctx context.Context, args []string, stdin io.Reader, stdout, stderr
 		if err != nil {
 			return err
 		}
-		m, err := build(cfg)
+		m, err := build(ctx, cfg)
 		if err != nil {
 			return err
 		}
 		return serve(ctx, cfg, m, stdout, stderr)
+	case "login":
+		return runLogin(ctx, args[1:], cmdEnv{stdin: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: os.Getenv})
+	case "accounts":
+		return runAccounts(ctx, args[1:], cmdEnv{stdin: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: os.Getenv})
+	case "logout":
+		return runLogout(ctx, args[1:], cmdEnv{stdin: bufio.NewReader(stdin), stdout: stdout, stderr: stderr, getenv: os.Getenv})
 	case "hook":
 		return runHook(ctx, args[1:], stdin, stdout, stderr, os.Getenv)
 	case "mcp":

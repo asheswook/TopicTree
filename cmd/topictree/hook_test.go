@@ -19,9 +19,9 @@ import (
 
 	"github.com/asheswook/topictree/internal/deliver"
 	"github.com/asheswook/topictree/internal/jsstr"
+	"github.com/asheswook/topictree/internal/llm"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/scripted"
-	"github.com/asheswook/topictree/internal/llm"
 	"github.com/asheswook/topictree/internal/tree"
 )
 

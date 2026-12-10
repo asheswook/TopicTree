@@ -15,17 +15,12 @@ import (
 
 	"golang.org/x/sync/errgroup"
 
-	"github.com/asheswook/topictree/internal/clef"
-	"github.com/asheswook/topictree/internal/embed"
 	"github.com/asheswook/topictree/internal/fncall"
 	"github.com/asheswook/topictree/internal/growth"
-	"github.com/asheswook/topictree/internal/llm"
 	"github.com/asheswook/topictree/internal/postgres"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/server"
 	"github.com/asheswook/topictree/internal/sqlite"
-	"github.com/asheswook/topictree/internal/tree"
-	"github.com/asheswook/topictree/internal/workersai"
 )
 
 // models are the model clients serve wires into the server. Embed, Judge
@@ -89,44 +84,8 @@ func (m models) retriever() retrieval.Retriever {
 	return retrieval.Retriever{Embed: m.Embed, Judge: m.Judge, Gate: m.JudgeConfidence, Aux: m.Aux, AuxTimeout: m.AuxTimeout}
 }
 
-// modelTimeout bounds one growth model call; the provider clients have no
-// timeout of their own.
+// modelTimeout bounds one growth model call on an API route.
 const modelTimeout = 5 * time.Minute
-
-// newModels builds the model clients from the configuration. It fails with
-// *missingModelsError unless growth, embedding and the judge are all
-// connected.
-func newModels(c config) (models, error) {
-	var m models
-	cf := c.CFAccount != "" && c.CFToken != ""
-	if cf {
-		m.Embed = (&embed.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: embed.Timeout}}}).Embed
-		m.Judge = &clef.Client{AI: workersai.Client{Account: c.CFAccount, Token: c.CFToken, HTTP: &http.Client{Timeout: 2 * tree.ClefTimeout}}}
-		m.JudgeConfidence = tree.ClefConfidence
-		if c.JudgeConfidence != 0 {
-			m.JudgeConfidence = c.JudgeConfidence
-		}
-	}
-	if c.LLM != "" {
-		client := &http.Client{Timeout: modelTimeout}
-		aux := llm.Auxiliary(c.LLMModel, llm.AuxOptions{})
-		if c.AuxModel != "" {
-			aux.Model = c.AuxModel
-		}
-		auxClient := &http.Client{Timeout: aux.Timeout + 5*time.Second}
-		m.AuxTimeout = aux.Timeout
-		switch c.LLM {
-		case "openai":
-			m.Growth = &llm.OpenAI{APIKey: c.LLMKey, Model: c.LLMModel, Effort: c.LLMEffort, BaseURL: c.LLMBaseURL, HTTP: client}
-			m.Aux = &llm.OpenAI{APIKey: c.LLMKey, Model: aux.Model, Effort: aux.Effort, BaseURL: c.LLMBaseURL, HTTP: auxClient}
-		case "anthropic":
-			m.Growth = &llm.Anthropic{APIKey: c.LLMKey, Model: c.LLMModel, BaseURL: c.LLMBaseURL, HTTP: client}
-			m.Aux = &llm.Anthropic{APIKey: c.LLMKey, Model: aux.Model, BaseURL: c.LLMBaseURL, HTTP: auxClient}
-		}
-		m.Notes = append(m.Notes, fmt.Sprintf("growth: %s %s; recall auxiliary: %s", c.LLM, c.LLMModel, aux.Model))
-	}
-	return m, m.check()
-}
 
 // openServer opens the database named by dsn and returns a server on it
 // and the store's io.Closer. The caller bounds Close.
