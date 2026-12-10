@@ -1,6 +1,7 @@
 package llm_test
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"io"
@@ -112,5 +113,62 @@ func TestAuxiliary(t *testing.T) {
 		if got := llm.Auxiliary(tt.base, tt.opt); got != tt.want {
 			t.Errorf("Auxiliary(%q, %+v) = %+v, want %+v", tt.base, tt.opt, got, tt.want)
 		}
+	}
+}
+
+// The Sign in with ChatGPT route: streaming, store:false, system text in
+// instructions, a bearer token from Token, and the answer read from the
+// event stream up to response.completed.
+func TestOpenAIStream(t *testing.T) {
+	var body map[string]any
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/v1/responses" || r.Header.Get("Authorization") != "Bearer fresh" || r.Header.Get("Accept") != "text/event-stream" {
+			t.Errorf("request %s %v", r.URL.Path, r.Header)
+		}
+		data, _ := io.ReadAll(r.Body)
+		if err := json.Unmarshal(data, &body); err != nil {
+			t.Error(err)
+		}
+		w.Header().Set("Content-Type", "text/event-stream")
+		_, _ = io.WriteString(w, "event: response.created\ndata: {\"type\":\"response.created\",\"response\":{\"output\":[]}}\n\n"+
+			"event: response.output_item.done\ndata: {\"type\":\"response.output_item.done\",\"item\":{\"type\":\"function_call\",\"name\":\"tree_same_topic\",\"arguments\":\"{\\\"same_topic\\\":true}\"}}\n\n"+
+			"event: response.completed\ndata: {\"type\":\"response.completed\",\"response\":{\"output\":[]}}\n\n"+
+			"data: {\"type\":\"never.read\"}\n\n")
+	}))
+	defer srv.Close()
+	m := &llm.OpenAI{Token: func(context.Context) (string, error) { return "fresh", nil }, Model: "gpt-6-luna", Effort: "medium", BaseURL: srv.URL + "/v1", HTTP: srv.Client(), Stream: true}
+	got, err := m.Respond(t.Context(), messages, tool)
+	if err != nil {
+		t.Fatalf("Respond: %v", err)
+	}
+	if diff := cmp.Diff(fncall.Response{Calls: []fncall.Call{{Name: "tree_same_topic", Arguments: `{"same_topic":true}`}}}, got); diff != "" {
+		t.Errorf("Respond (-want +got):\n%s", diff)
+	}
+	if body["stream"] != true || body["store"] != false || body["instructions"] != "지시" || body["max_output_tokens"] != nil || body["temperature"] != nil {
+		t.Errorf("request body = %v", body)
+	}
+	if in := body["input"].([]any); len(in) != 1 {
+		t.Errorf("input = %v, want the user message only", in)
+	}
+
+	// A failed response is an error; a stream that ends early is too.
+	for _, events := range []string{
+		"data: {\"type\":\"response.failed\",\"response\":{\"error\":{\"code\":\"server_error\"}}}\n\n",
+		"data: {\"type\":\"response.created\"}\n\n",
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, events) }))
+		m := &llm.OpenAI{Model: "m", BaseURL: srv.URL, HTTP: srv.Client(), Stream: true}
+		if _, err := m.Respond(t.Context(), messages, tool); err == nil {
+			t.Errorf("Respond with %q: no error", events)
+		}
+		srv.Close()
+	}
+}
+
+// A route that cannot force a call says so before any request.
+func TestOpenAINoForce(t *testing.T) {
+	m := &llm.OpenAI{NoForce: true, BaseURL: "http://127.0.0.1:1"}
+	if _, err := m.Respond(t.Context(), messages, tool); !errors.Is(err, fncall.ErrNoForcedCall) {
+		t.Errorf("Respond = %v, want ErrNoForcedCall", err)
 	}
 }

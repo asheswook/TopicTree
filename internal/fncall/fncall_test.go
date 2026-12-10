@@ -5,6 +5,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -177,5 +178,63 @@ func TestCancel(t *testing.T) {
 	_, err := fncall.Ask(ctx, &replay{}, fncall.Spec[answer]{Name: "tree_select", Schema: retrieval.SelectionSchema})
 	if !errors.Is(err, context.Canceled) {
 		t.Errorf("Ask with a cancelled context = %v, want context.Canceled", err)
+	}
+}
+
+// textRoute cannot force a call: it returns ErrNoForcedCall for any tool,
+// then answers tool-less requests with texts in order.
+type textRoute struct {
+	texts    []string
+	requests [][]fncall.Message
+	tools    []fncall.Tool
+}
+
+func (r *textRoute) Respond(_ context.Context, messages []fncall.Message, tool fncall.Tool) (fncall.Response, error) {
+	r.tools = append(r.tools, tool)
+	if tool.Name != "" {
+		return fncall.Response{}, fncall.ErrNoForcedCall
+	}
+	r.requests = append(r.requests, messages)
+	n := len(r.requests) - 1
+	if n >= len(r.texts) {
+		return fncall.Response{}, nil
+	}
+	return fncall.Response{Text: r.texts[n]}, nil
+}
+
+// A model that cannot force a call is asked for JSON text with the schema in
+// the instructions; the text is validated, and repaired, like a call.
+func TestAskTextFallback(t *testing.T) {
+	m := &textRoute{texts: []string{
+		"I think they are the same.",                                    // no object: invalid_call
+		"```json\n{\"same_topic\":\"yes\",\"rationale\":\"r\"}\n```",   // schema error
+		"Here: {\"same_topic\":true,\"rationale\":\"same subject\"} ok", // accepted
+	}}
+	spec := fncall.Spec[answer]{Name: "tree_same_topic", Schema: growth.Schemas()["tree_same_topic"], Instruction: "Decide.", Data: map[string]int{"a": 1}}
+	got, err := fncall.Ask(t.Context(), m, spec)
+	if err != nil {
+		t.Fatalf("Ask: %v", err)
+	}
+	if got.SameTopic == nil || !*got.SameTopic || *got.Rationale != "same subject" {
+		t.Errorf("Ask = %+v", got)
+	}
+	if len(m.tools) != 4 || m.tools[0].Name != "tree_same_topic" || m.tools[1].Name != "" {
+		t.Errorf("tools = %+v, want one forced attempt then three text rounds", m.tools)
+	}
+	sys := m.requests[0][0].Content
+	if !strings.Contains(sys, "exactly one JSON object") || !strings.Contains(sys, `"same_topic"`) || strings.Contains(sys, "Previous output rejected") {
+		t.Errorf("first text round system = %q", sys)
+	}
+	if !strings.Contains(m.requests[1][0].Content, "Previous output rejected. Correct it: invalid_call") {
+		t.Errorf("second round system = %q", m.requests[1][0].Content)
+	}
+	if !strings.Contains(m.requests[2][0].Content, "Previous output rejected") {
+		t.Errorf("third round system = %q", m.requests[2][0].Content)
+	}
+
+	// All rounds rejected: ValidationExhaustedError, as for calls.
+	_, err = fncall.Ask(t.Context(), &textRoute{}, spec)
+	if _, ok := errors.AsType[*fncall.ValidationExhaustedError](err); !ok {
+		t.Errorf("Ask with empty answers = %v", err)
 	}
 }
