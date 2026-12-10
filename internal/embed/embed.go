@@ -53,7 +53,9 @@ func (c *Client) Embed(ctx context.Context, texts []string) ([][]float64, error)
 		if ctx.Err() != nil {
 			return nil, fmt.Errorf("%w: %w", ErrUnavailable, ctx.Err())
 		}
-		return nil, fmt.Errorf("%w: %v", ErrUnavailable, err)
+		// %w: callers check the workersai sentinels (growth pauses on
+		// workersai.ErrDailyLimit).
+		return nil, fmt.Errorf("%w: %w", ErrUnavailable, err)
 	}
 	return Decode(data, len(texts))
 }

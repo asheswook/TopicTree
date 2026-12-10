@@ -207,7 +207,7 @@ func (r *textRoute) Respond(_ context.Context, messages []fncall.Message, tool f
 func TestAskTextFallback(t *testing.T) {
 	m := &textRoute{texts: []string{
 		"I think they are the same.",                                    // no object: invalid_call
-		"```json\n{\"same_topic\":\"yes\",\"rationale\":\"r\"}\n```",   // schema error
+		"```json\n{\"same_topic\":\"yes\",\"rationale\":\"r\"}\n```",    // schema error
 		"Here: {\"same_topic\":true,\"rationale\":\"same subject\"} ok", // accepted
 	}}
 	spec := fncall.Spec[answer]{Name: "tree_same_topic", Schema: growth.Schemas()["tree_same_topic"], Instruction: "Decide.", Data: map[string]int{"a": 1}}

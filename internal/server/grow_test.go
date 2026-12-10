@@ -19,6 +19,7 @@ import (
 	"github.com/asheswook/topictree/internal/sqlite"
 	"github.com/asheswook/topictree/internal/store"
 	"github.com/asheswook/topictree/internal/tree"
+	"github.com/asheswook/topictree/internal/workersai"
 )
 
 func id(n int) string { return fmt.Sprintf("00000000-0000-4000-8000-%012d", n) }
@@ -458,3 +459,43 @@ func TestNew(t *testing.T) {
 }
 
 func second[T any](_ T, err error) error { return err }
+
+// Workers AI error 3036 (daily allocation used up) pauses all growth until
+// 00:00 UTC: the claim is released without counting an attempt, steps wait,
+// and status reports the pause.
+func TestGrowthPausesOnDailyLimit(t *testing.T) {
+	ws := queuedStore(t, "Kafka 클러스터 설정을 어떻게 시작할까요?")
+	script := map[string][]string{"tree_attach:" + id(1000): {create("Kafka 클러스터")}}
+	maps.Copy(script, defaults)
+	srv, sp := growing(t, ws, &scripted.Model{Script: script})
+	now := time.Date(2026, 12, 8, 20, 0, 0, 0, time.UTC)
+	srv.clock = func() time.Time { return now }
+	limited := func(context.Context, []string) ([][]float64, error) {
+		return nil, fmt.Errorf("embed: %w", &workersai.Error{Model: "@cf/baai/bge-m3", Status: 429, Codes: []int{3036}})
+	}
+	srv.Grower = mustGrower(t, limited, &scripted.Model{Script: script})
+	ctx := t.Context()
+	srv.step(ctx, sp)
+	until, reason := srv.paused()
+	if reason != "workers_ai_daily_limit" || !until.Equal(time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)) {
+		t.Fatalf("paused = %v %q", until, reason)
+	}
+	q, err := ws.QueueStatus(ctx)
+	if err != nil || q.Parked != 0 || q.Claimed != 0 || q.Pending != 1 {
+		t.Errorf("queue = %+v, %v; want the item pending again", q, err)
+	}
+	if wait, idle := srv.step(ctx, sp); idle || wait <= 0 {
+		t.Errorf("step while paused = %v, %v", wait, idle)
+	}
+	f := &fixture{srv: srv, h: srv.Handler()}
+	var stat statusResponse
+	decodeBody(t, f.do(ctx, "GET", "/v1/workspaces/"+workspace+"/status", ""), &stat)
+	if stat.Paused == nil || stat.Paused.Reason != "workers_ai_daily_limit" {
+		t.Errorf("status = %+v", stat)
+	}
+	// After the reset, growth resumes.
+	now = now.Add(5 * time.Hour)
+	if until, _ := srv.paused(); !until.IsZero() {
+		t.Errorf("paused after the reset until %v", until)
+	}
+}

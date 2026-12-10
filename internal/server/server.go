@@ -16,6 +16,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/asheswook/topictree/internal/growth"
 	"github.com/asheswook/topictree/internal/retrieval"
@@ -51,10 +52,16 @@ type Server struct {
 	recalls atomic.Int64
 	notify  chan struct{} // wake → Run, buffered 1
 
-	// mu guards spaces and woken.
+	// mu guards spaces, woken and the pause.
 	mu     sync.Mutex
 	spaces map[string]*space
 	woken  map[string]bool // wakes Run has not seen yet
+	// pausedUntil stops all growth until then (Workers AI error 3036);
+	// pauseReason says why.
+	pausedUntil time.Time
+	pauseReason string
+	// clock is the time source of the pause; nil means time.Now.
+	clock func() time.Time
 }
 
 // New returns a Server on a store. open returns the store's handle of a
@@ -421,6 +428,14 @@ type statusResponse struct {
 	Nodes  int  `json:"nodes"`
 	Links  int  `json:"links"`
 	Growth bool `json:"growth"`
+	// Paused is set while growth waits, for example for the Workers AI
+	// daily allocation to reset.
+	Paused *pauseStatus `json:"paused,omitempty"`
+}
+
+type pauseStatus struct {
+	Reason string    `json:"reason"`
+	Until  time.Time `json:"until"`
 }
 
 func (s *Server) status(w http.ResponseWriter, r *http.Request, sp *space) error {
@@ -432,7 +447,11 @@ func (s *Server) status(w http.ResponseWriter, r *http.Request, sp *space) error
 	if err != nil {
 		return err
 	}
-	s.write(w, http.StatusOK, statusResponse{Queue: q, Nodes: len(snap.Live()), Links: len(snap.Links), Growth: s.Grower != nil})
+	res := statusResponse{Queue: q, Nodes: len(snap.Live()), Links: len(snap.Links), Growth: s.Grower != nil}
+	if until, reason := s.paused(); !until.IsZero() {
+		res.Paused = &pauseStatus{Reason: reason, Until: until}
+	}
+	s.write(w, http.StatusOK, res)
 	return nil
 }
 

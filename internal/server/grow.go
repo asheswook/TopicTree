@@ -14,6 +14,7 @@ import (
 	"github.com/asheswook/topictree/internal/jsstr"
 	"github.com/asheswook/topictree/internal/retrieval"
 	"github.com/asheswook/topictree/internal/store"
+	"github.com/asheswook/topictree/internal/workersai"
 )
 
 // Growth runs per workspace as upstream knowledge-tree.ts KnowledgeTree
@@ -194,6 +195,9 @@ func (s *Server) drain(ctx context.Context, sp *space) {
 // in flight or when claiming failed.
 func (s *Server) step(ctx context.Context, sp *space) (wait time.Duration, idle bool) {
 	sp.cache.warm(ctx)
+	if until, _ := s.paused(); !until.IsZero() {
+		return until.Sub(s.now()), false
+	}
 	if s.recalls.Load() > 0 {
 		return tick, false
 	}
@@ -223,6 +227,14 @@ func (s *Server) run(ctx context.Context, sp *space, item store.QueueItem) time.
 			release(ctx, sp.ws, item)
 			return 0
 		}
+		if errors.Is(err, workersai.ErrDailyLimit) {
+			// The account's free embeddings are used up: every workspace
+			// waits for the reset, and the item keeps its attempts.
+			until := s.pause(workersai.DailyReset(s.now()), "workers_ai_daily_limit")
+			sp.log.Warn("knowledge_tree.growth_paused", "reason", "workers_ai_daily_limit", "until", until)
+			release(ctx, sp.ws, item)
+			return until.Sub(s.now())
+		}
 		reason := jsstr.Slice(err.Error(), 0, 300)
 		if v, ok := errors.AsType[*fncall.ValidationExhaustedError](err); ok {
 			reason = "validation:" + v.Name
@@ -236,6 +248,34 @@ func (s *Server) run(ctx context.Context, sp *space, item store.QueueItem) time.
 	sp.log.Info("knowledge_tree.grown", "duration_ms", time.Since(started).Milliseconds(),
 		"node", result.Node, "created", result.Created, "noise", result.Noise, "llm", result.LLM)
 	return 0
+}
+
+// pause stops every workspace's growth until until (keeping a later pause
+// already set) and returns the pause in force.
+func (s *Server) pause(until time.Time, reason string) time.Time {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if until.After(s.pausedUntil) {
+		s.pausedUntil, s.pauseReason = until, reason
+	}
+	return s.pausedUntil
+}
+
+// paused returns the growth pause in force, or the zero time.
+func (s *Server) paused() (until time.Time, reason string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if !s.pausedUntil.After(s.now()) {
+		return time.Time{}, ""
+	}
+	return s.pausedUntil, s.pauseReason
+}
+
+func (s *Server) now() time.Time {
+	if s.clock != nil {
+		return s.clock()
+	}
+	return time.Now()
 }
 
 // release gives back a claim whose growth was cut short by ctx, so the item
